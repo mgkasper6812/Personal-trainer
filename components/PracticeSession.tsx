@@ -1,0 +1,177 @@
+"use client";
+import { useMemo, useState } from "react";
+import { api } from "@/lib/client";
+import { EXERCISES, isCustomId, registerCustomExercises, type Exercise } from "@/lib/exercises";
+import { FOCUSES, LOCATION_LABEL, LOCATIONS, sessionTitle, type Location, type Session } from "@/lib/schedule";
+import { startWorkout } from "@/lib/workout-client";
+import { ExerciseListEditor, newTarget } from "./RoutineEditor";
+import { Sheet } from "./ScheduleEditor";
+import { Chips, Segmented, Stepper } from "./ui";
+
+const CATS = ["hitting", "fielding", "throwing", "speed", "mobility"] as const;
+const CAT_LABEL: Record<string, string> = { all: "All", hitting: "Hitting", fielding: "Fielding", throwing: "Throwing", speed: "Speed / running", mobility: "Warm-up", mine: "Our drills" };
+const KIND_LABEL: Record<string, string> = { swings: "Swings", throws: "Throws", reps: "Reps", duration: "Time", sprint: "Sprints" };
+const isDrill = (e: Exercise) => e.tags.some((t) => (CATS as readonly string[]).includes(t)) && !e.tags.includes("test");
+
+/** The family's drill library: browse, add to a plan, or create a new drill. */
+export function DrillLibrary({ athleteId, onAdd, onClose, added = [] }: { athleteId: string; onAdd?: (e: Exercise) => void; onClose: () => void; added?: string[] }) {
+  const [q, setQ] = useState("");
+  const [f, setF] = useState<string>("all");
+  const [creating, setCreating] = useState(false);
+  const [n, setN] = useState({ name: "", category: "hitting", kind: "swings", cue: "", equipment: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [tick, setTick] = useState(0);
+  const list = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return EXERCISES.filter((e) => isDrill(e) && (f === "all" || (f === "mine" ? isCustomId(e.id) : e.tags.includes(f)))
+      && (!t || `${e.name} ${e.cue} ${e.equipment.join(" ")}`.toLowerCase().includes(t)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, f, tick]);
+
+  async function create() {
+    setBusy(true); setErr("");
+    try {
+      const r = await api<{ exercise: Exercise }>(`/api/practice?athlete=${athleteId}`, { body: { action: "drill", drill: { ...n, equipment: n.equipment.split(",").map((x) => x.trim()).filter(Boolean) } } });
+      registerCustomExercises([r.exercise]);
+      onAdd?.(r.exercise);
+      setCreating(false); setN({ name: "", category: n.category, kind: n.kind, cue: "", equipment: "" }); setF("mine"); setTick((x) => x + 1);
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  }
+
+  return (
+    <Sheet title={onAdd ? "Add drills" : "Drill library"} onClose={onClose}>
+      {creating ? (
+        <div className="new-drill">
+          <input placeholder="Drill name, e.g. Inside-pitch tee work" value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} autoFocus />
+          <div className="field-label" style={{ marginTop: 10 }}>Type</div>
+          <Chips options={CATS} value={n.category as (typeof CATS)[number]} labels={CAT_LABEL}
+            onChange={(v) => { const c = v as string; setN({ ...n, category: c, kind: c === "hitting" ? "swings" : c === "throwing" ? "throws" : c === "speed" ? "sprint" : "reps" }); }} />
+          <div className="field-label" style={{ marginTop: 10 }}>Counted in</div>
+          <Segmented options={["swings", "throws", "reps", "duration", "sprint"] as const} value={n.kind as "swings"} labels={KIND_LABEL} onChange={(k) => setN({ ...n, kind: k })} />
+          <textarea rows={3} style={{ marginTop: 10 }} placeholder="How to run it / the cue" value={n.cue} onChange={(e) => setN({ ...n, cue: e.target.value })} />
+          <input style={{ marginTop: 8 }} placeholder="Equipment (comma separated) — optional" value={n.equipment} onChange={(e) => setN({ ...n, equipment: e.target.value })} />
+          {err && <p className="error">{err}</p>}
+          <button className="primary wide" style={{ marginTop: 10 }} disabled={busy || !n.name.trim()} onClick={create}>{busy ? "Saving…" : onAdd ? "Save drill and add it" : "Save drill"}</button>
+          <button className="link wide" style={{ marginTop: 6 }} onClick={() => setCreating(false)}>Cancel</button>
+        </div>
+      ) : (<>
+        <input placeholder="Search drills" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="chips" style={{ margin: "10px 0" }}>
+          {["all", ...CATS, "mine"].map((x) => <button key={x} className={`chip ${f === x ? "on" : ""}`} onClick={() => setF(x)}>{CAT_LABEL[x]}</button>)}
+        </div>
+        <button className="wide" onClick={() => setCreating(true)}>+ New drill</button>
+        <ul className="drill-list">
+          {list.map((e) => {
+            const on = added.includes(e.id);
+            return (
+              <li key={e.id}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <b>{e.name}</b>{isCustomId(e.id) && <span className="tag-new">ours</span>}
+                  <div className="small muted">{e.cue}</div>
+                </div>
+                {onAdd && <button className={on ? "" : "primary"} aria-label={`Add ${e.name}`} onClick={() => onAdd(e)}>{on ? "Added ✓" : "Add"}</button>}
+              </li>
+            );
+          })}
+          {!list.length && <li className="small muted">No drills match. Add your own with + New drill.</li>}
+        </ul>
+      </>)}
+    </Sheet>
+  );
+}
+
+/** One practice session: when, where, what to work on, and the drill plan. */
+export default function SessionEditor({ athleteId, initial, canStart, onClose, onChanged }: {
+  athleteId: string; initial: Session; canStart: boolean; onClose: () => void; onChanged: () => void;
+}) {
+  const [s, setS] = useState<Session>(initial);
+  const [lib, setLib] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const q = `/api/practice?athlete=${athleteId}`;
+  const set = (p: Partial<Session>) => { setS((x) => ({ ...x, ...p })); setDirty(true); };
+  const plan = s.plan;
+
+  async function call(action: string, extra: Record<string, unknown> = {}) {
+    return api<{ session?: Session }>(q, { body: { action, id: s.id, date: initial.date, ...extra } });
+  }
+  async function save(close = true) {
+    setBusy("save"); setErr("");
+    try {
+      await call("update", { start: s.start, minutes: s.minutes, location: s.location, focus: s.focus, plan: s.plan, notes: s.notes });
+      setDirty(false); onChanged(); if (close) onClose();
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(null);
+  }
+  async function draft() {
+    if (plan?.exercises.length && !confirm("Replace this plan with a new one from the coach?")) return;
+    setBusy("draft"); setErr("");
+    try {
+      await call("update", { start: s.start, minutes: s.minutes, location: s.location, focus: s.focus, notes: s.notes });
+      const r = await call("draft", { focus: s.focus });
+      if (r.session) setS(r.session);
+      setDirty(false); onChanged();
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(null);
+  }
+  async function status(v: Session["status"]) {
+    setBusy(v); setErr("");
+    try { await call("update", { status: v }); onChanged(); onClose(); } catch (e) { setErr((e as Error).message); setBusy(null); }
+  }
+  async function remove() {
+    if (!confirm("Remove this practice?")) return;
+    try { await call("remove"); onChanged(); onClose(); } catch (e) { setErr((e as Error).message); }
+  }
+  async function start() {
+    if (!plan) return;
+    if (dirty) await save(false);
+    startWorkout({ ...plan, key: `practice-${s.id}`, name: plan.name || sessionTitle(s), estMinutes: s.minutes }, s.date);
+  }
+  const addDrill = (e: Exercise) => {
+    const p = plan ?? { key: "practice", name: s.focus.length ? s.focus.join(" + ") : "Practice", purpose: "", estMinutes: s.minutes, exercises: [] };
+    set({ plan: { ...p, exercises: [...p.exercises, newTarget(e)] }, planBy: "dad" });
+  };
+  const dateLabel = new Date(`${s.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+
+  return (
+    <Sheet title={`Practice · ${dateLabel}`} onClose={() => { if (!dirty || confirm("Close without saving?")) onClose(); }}>
+      <div className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
+        <label className="small" style={{ flex: 1 }}>Starts<input type="time" value={s.start} onChange={(e) => e.target.value && set({ start: e.target.value })} /></label>
+        <label className="small" style={{ flex: 1 }}>Minutes<Stepper value={s.minutes} step={15} min={20} max={180} onChange={(v) => set({ minutes: v ?? 60 })} /></label>
+      </div>
+      <div className="field-label" style={{ marginTop: 12 }}>Where</div>
+      <Chips options={LOCATIONS} value={s.location} labels={LOCATION_LABEL} onChange={(v) => set({ location: v as Location })} />
+      <div className="field-label" style={{ marginTop: 12 }}>Work on</div>
+      <Chips multi options={FOCUSES} value={s.focus as (typeof FOCUSES)[number][]} onChange={(v) => set({ focus: v as string[] })} />
+
+      <div className="row between" style={{ marginTop: 16 }}>
+        <h3 style={{ margin: 0 }}>Drill plan</h3>
+        {plan && <span className="small muted">{s.planBy === "coach" ? "Drafted by the coach" : "Your plan"}</span>}
+      </div>
+      {plan ? (<>
+        <input className="title-input" style={{ margin: "8px 0" }} value={plan.name} aria-label="Plan name" onChange={(e) => set({ plan: { ...plan, name: e.target.value } })} />
+        {plan.purpose && <p className="small muted" style={{ marginTop: 0 }}>{plan.purpose}</p>}
+        <ExerciseListEditor exercises={plan.exercises} onChange={(exercises) => set({ plan: { ...plan, exercises }, planBy: "dad" })} />
+      </>) : <p className="small muted">No drills yet. Build it from the drill library, or have the coach draft one you can edit.</p>}
+      <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
+        <button style={{ flex: 1 }} onClick={() => setLib(true)}>+ Add drills</button>
+        <button style={{ flex: 1 }} onClick={draft} disabled={!!busy}>{busy === "draft" ? <><span className="spinner" />Drafting…</> : plan ? "Coach: redo it" : "Coach: draft it"}</button>
+      </div>
+      <textarea rows={2} style={{ marginTop: 12 }} placeholder="Notes for this session (what to watch for, cues)" value={s.notes} onChange={(e) => set({ notes: e.target.value })} />
+
+      {err && <p className="error">{err}</p>}
+      <button className="primary wide" style={{ marginTop: 12 }} disabled={!!busy || !dirty} onClick={() => save()}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
+      {canStart && plan && plan.exercises.length > 0 && s.status !== "done" && <button className="wide" style={{ marginTop: 8 }} onClick={start}>Start this practice</button>}
+      <div className="row between" style={{ marginTop: 12 }}>
+        {s.status === "planned"
+          ? <><button className="link" onClick={() => status("done")}>Mark done</button><button className="link" onClick={() => status("skipped")}>Skip</button></>
+          : <button className="link" onClick={() => status("planned")}>{s.status === "done" ? "Not done yet" : "Un-skip"}</button>}
+        <button className="link danger-text" onClick={remove}>Remove</button>
+      </div>
+      {lib && <DrillLibrary athleteId={athleteId} added={plan?.exercises.map((e) => e.exerciseId) ?? []} onAdd={addDrill} onClose={() => setLib(false)} />}
+    </Sheet>
+  );
+}

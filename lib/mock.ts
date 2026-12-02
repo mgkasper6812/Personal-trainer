@@ -152,3 +152,46 @@ export function food(text: string, photo: boolean) {
     label, calories: /egg/i.test(label) ? 140 : 120, proteinG: /egg/i.test(label) ? 12 : /shake/i.test(label) ? 30 : 4, carbsG: /toast/i.test(label) ? 15 : 2,
     fiberG: /toast/i.test(label) ? 2 : 0, fatG: /egg/i.test(label) ? 10 : 2, assumed: !/\d/.test(label) })) };
 }
+
+// ---- Practice / trainer / shifts (mock)
+import type { ShiftRead, TrainerSheet } from "./schemas";
+export function shifts(weekStart: string): ShiftRead {
+  const d = (n: number) => { const x = new Date(`${weekStart}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  return { found: true, shifts: [{ date: d(1), start: "16:00", end: "20:00", label: "" }, { date: d(5), start: "10:00", end: "15:00", label: "" }] };
+}
+const tx = (o: Partial<TrainerSheet["workouts"][number]["exercises"][number]>): TrainerSheet["workouts"][number]["exercises"][number] => ({
+  libraryId: "", name: "", kind: "weight_reps", equipment: ["dumbbell"], regions: [], sets: 3, repsMin: 8, repsMax: 10, seconds: 0, minutes: 0,
+  weightLb: 0, restSec: 60, superset: "", notes: "", ...o,
+});
+export function trainerSheet(): TrainerSheet {
+  return {
+    title: "Winter home program", notes: "Warm up 10 min first. Add 5 lb when all reps feel easy.",
+    workouts: [
+      { day: "Monday", name: "Lower Body", purpose: "Leg strength and single-leg control.", estMinutes: 45, exercises: [
+        tx({ libraryId: "goblet_squat", name: "Goblet Squat", weightLb: 25 }),
+        tx({ name: "Banded Lateral Walk", kind: "reps", equipment: ["band"], regions: ["hip"], repsMin: 12, repsMax: 12, notes: "Each way" }),
+        tx({ libraryId: "sl_rdl", name: "SL RDL", superset: "A" }),
+        tx({ name: "Nordic Hamstring Curl", kind: "reps", equipment: ["bodyweight"], regions: ["knee"], repsMin: 5, repsMax: 5, superset: "A" }),
+      ] },
+      { day: "Wednesday", name: "Upper + Core", purpose: "Upper-body strength and trunk stiffness.", estMinutes: 40, exercises: [
+        tx({ libraryId: "pushup", name: "Push-ups", kind: "reps", equipment: ["bodyweight"], repsMin: 10, repsMax: 12 }),
+        tx({ libraryId: "one_arm_db_row", name: "DB Row", weightLb: 20 }),
+        tx({ name: "Cable Woodchop", kind: "reps", equipment: ["band"], regions: ["back"], repsMin: 10, repsMax: 10 }),
+        tx({ libraryId: "plank", name: "Plank", kind: "duration", seconds: 40, repsMin: 0, repsMax: 0 }),
+      ] },
+    ],
+  };
+}
+export function practicePlan(focus: string[], minutes: number) {
+  const hit = !focus.length || focus.some((f) => /hit/i.test(f));
+  return {
+    key: "practice", name: focus.length ? focus.join(" + ") : "Hitting + Throwing", purpose: "Quality swings, then build the arm.", estMinutes: minutes,
+    exercises: [
+      ex("dynamic_warmup", { sets: 1, repsMin: null, repsMax: null, seconds: 600, restSec: 0, targetRpe: null }),
+      ex("band_arm_care", { sets: 1, repsMin: 10, repsMax: 10, restSec: 0, targetRpe: null }),
+      ex("catch_play", { sets: 1, repsMin: null, repsMax: null, count: 30, restSec: 0, targetRpe: null }),
+      ...(hit ? [ex("tee_locations", { sets: 3, repsMin: null, repsMax: null, count: 10, restSec: 60, targetRpe: null }), ex("front_toss", { sets: 3, repsMin: null, repsMax: null, count: 10, restSec: 60, targetRpe: null })] : []),
+      ex("ground_balls", { sets: 2, repsMin: 10, repsMax: 10, restSec: 60, targetRpe: null }),
+    ],
+  };
+}

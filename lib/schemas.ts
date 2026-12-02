@@ -113,7 +113,7 @@ export type ExerciseGuide = z.infer<typeof ExerciseGuide>;
 // ---- What the coach actually returns for a program.
 // Strict structured output allows only a few nullable (union-typed) fields per request, so the wire format uses
 // 0 / "" for "not applicable" and programFromWire() converts back to the nullable Program shape the app uses.
-const TargetWire = z.object({
+export const TargetWire = z.object({
   exerciseId: z.string().describe("An id from the exercise library"),
   sets: z.number().describe("Working sets (not counting warm-ups)"),
   warmupSets: z.number(),
@@ -232,3 +232,53 @@ export const CoachNote = z.object({
   replies: z.array(z.string()).describe("2–3 short replies the user might tap"),
 });
 export type CoachNote = z.infer<typeof CoachNote>;
+
+// Work shifts read from a schedule screenshot.
+export const ShiftRead = z.object({
+  found: z.boolean().describe("False if the image isn't a work schedule"),
+  shifts: z.array(z.object({
+    date: z.string().describe("YYYY-MM-DD"),
+    start: z.string().describe("HH:MM 24h"),
+    end: z.string().describe("HH:MM 24h"),
+    label: z.string().describe("Role or place if shown, else ''"),
+  })),
+});
+export type ShiftRead = z.infer<typeof ShiftRead>;
+
+// The trainer's at-home program, read from his sheet.
+const WEEKDAY = z.enum(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", ""]);
+export const TrainerSheet = z.object({
+  title: z.string().describe("Short title for the plan, e.g. 'Winter home program'"),
+  notes: z.string().describe("General instructions from the trainer (warm-up, progression, rest), or ''"),
+  workouts: z.array(z.object({
+    day: WEEKDAY.describe("The weekday this workout is assigned to, or '' if the sheet gives none"),
+    name: z.string().describe("Workout name as the trainer wrote it, e.g. 'Lower Body' or 'Day 1'"),
+    purpose: z.string().describe("One line on what this session trains"),
+    estMinutes: z.number(),
+    exercises: z.array(z.object({
+      libraryId: z.string().describe("The library id ONLY if it is the same exercise; '' otherwise"),
+      name: z.string().describe("Exercise name exactly as the trainer wrote it"),
+      kind: z.enum(["weight_reps", "reps", "duration", "cardio", "swings", "sprint", "throws", "jump"]),
+      equipment: z.array(z.string()),
+      regions: z.array(z.enum(["shoulder", "elbow", "wrist", "back", "hip", "knee", "ankle", "neck"])).describe("Body areas it loads"),
+      sets: z.number(),
+      repsMin: z.number().describe("0 if not reps"),
+      repsMax: z.number().describe("0 if not reps"),
+      seconds: z.number().describe("0 if not timed"),
+      minutes: z.number().describe("0 if not cardio"),
+      weightLb: z.number().describe("0 if not given"),
+      restSec: z.number().describe("Rest if given, else a sensible default"),
+      superset: z.string().describe("Same letter for exercises he groups together (A1/A2 → 'A'); '' otherwise"),
+      notes: z.string().describe("His notes for this exercise (tempo, cues, per-side), or ''"),
+    })),
+  })),
+});
+export type TrainerSheet = z.infer<typeof TrainerSheet>;
+
+// A drill plan for one practice session with Dad.
+export const PracticePlanWire = z.object({
+  name: z.string().describe("Short session name, e.g. 'Hitting + Long Toss'"),
+  purpose: z.string().describe("One line: what this session builds"),
+  estMinutes: z.number(),
+  exercises: z.array(TargetWire),
+});

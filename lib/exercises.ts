@@ -97,6 +97,26 @@ export const EXERCISES: Exercise[] = [
   E("long_toss", "Long Toss", "throws", ["arm"], ["ball", "partner"], ["shoulder", "elbow"], ["throwing"], "Arc out, then pull down; stop if the arm feels off."),
   E("crow_hop_throws", "Crow-Hop Throws to Target", "throws", ["arm"], ["ball", "partner"], ["shoulder", "elbow"], ["throwing"], "Crow hop, throw on a line through the target."),
   E("of_velo_test", "Outfield Throw Velocity", "throws", ["arm"], ["ball", "radar"], ["shoulder", "elbow"], ["throwing", "test"], "Best of 3 with a crow hop."),
+  // ---- Fielding / skill work (practice with Dad)
+  E("soft_toss", "Side Soft Toss", "swings", ["hitting"], ["bat", "net", "ball"], ["back", "wrist", "elbow"], ["hitting"], "Feeder tosses from the side; drive the ball to the back of the net."),
+  E("catch_play", "Catch Play / Throwing Progression", "throws", ["arm"], ["ball", "partner"], ["shoulder", "elbow"], ["throwing"], "Wrist flicks, then one-knee, then full throws; build distance gradually."),
+  E("ground_balls", "Ground Balls", "reps", ["fielding"], ["ball", "glove"], ["back", "knee", "hip"], ["fielding"], "Low and wide, glove out front, funnel to the throwing side."),
+  E("short_hops", "Short Hops (Glove Work)", "reps", ["fielding"], ["ball", "glove"], ["wrist"], ["fielding"], "Glove down early; work through the ball, don't stab."),
+  E("fly_balls", "Fly Balls", "reps", ["fielding"], ["field", "ball", "glove"], ["hip", "knee", "ankle", "shoulder"], ["fielding", "speed"], "Drop step, run on your toes, catch on your throwing side."),
+  E("do_or_die", "Do-or-Die Throws (Charge & Throw)", "throws", ["arm", "fielding"], ["field", "ball", "glove"], ["shoulder", "elbow", "knee"], ["throwing", "fielding"], "Charge, field outside the glove foot, crow hop, throw through the cut."),
+  E("fielding_footwork", "Fielding Footwork / Ladder", "duration", ["agility", "fielding"], ["bodyweight", "agility ladder"], ["knee", "ankle"], ["fielding", "speed"], "Quick feet, hips low; finish each rep in a fielding stance."),
+  E("one_hand_drills", "One-Hand Drills (Top / Bottom Hand)", "swings", ["hitting"], ["short bat", "tee", "net"], ["wrist", "elbow"], ["hitting"], "Short bat or choke up; stay connected, barrel stays above the hands."),
+  E("two_tee", "Two-Tee Drill", "swings", ["hitting"], ["bat", "tee", "net"], ["back", "wrist"], ["hitting"], "Hit the front ball without touching the back tee; stay through it."),
+  E("tee_locations", "Tee Locations (In / Middle / Away)", "swings", ["hitting"], ["bat", "tee", "net"], ["back", "wrist"], ["hitting"], "Inside: pull it. Away: let it travel and drive it the other way."),
+  E("high_low_toss", "High-Low Toss (Pitch Recognition)", "swings", ["hitting"], ["bat", "net", "ball"], ["back", "wrist"], ["hitting"], "Feeder calls or mixes heights; swing only at strikes."),
+  E("backhands_forehands", "Backhands & Forehands", "reps", ["fielding"], ["ball", "glove"], ["back", "knee", "wrist"], ["fielding"], "Crossover step first; glove open to the ball."),
+  E("slow_rollers", "Slow Rollers (Charge)", "reps", ["fielding"], ["ball", "glove"], ["back", "knee"], ["fielding"], "Charge hard, field off the glove-side foot, throw on the run."),
+  E("crow_hop_footwork", "Crow-Hop Footwork (No Ball)", "reps", ["fielding", "arm"], ["bodyweight"], ["knee", "ankle"], ["fielding", "throwing"], "Hop toward the target; land closed with your weight back."),
+  E("fence_work", "Fence / Wall Work", "reps", ["fielding"], ["field", "ball", "glove"], ["shoulder", "knee", "ankle"], ["fielding"], "Find the wall with your hand, then go up for the ball."),
+  E("over_shoulder_catches", "Over-the-Shoulder Catches", "reps", ["fielding", "speed"], ["field", "ball", "glove"], ["hip", "knee", "ankle"], ["fielding", "speed"], "Run to the spot, turn your head, not your shoulders."),
+  E("wall_ball", "Wall Ball (Reaction)", "reps", ["fielding"], ["ball", "glove", "wall"], ["wrist"], ["fielding"], "Quick hands; field it out front and transfer fast."),
+  E("cut_relay_throws", "Throws to the Cut", "throws", ["arm"], ["field", "ball", "partner"], ["shoulder", "elbow"], ["throwing", "fielding"], "Throw chest-high to the cut; carry on a line."),
+  E("base_running", "Base Running (Rounds & Leadoffs)", "sprint", ["speed"], ["field"], ["hip", "knee", "ankle"], ["speed"], "Banana turn at first; touch the inside corner of the bag."),
   // ---- Cardio / recovery
   E("brisk_walk", "Brisk Walk", "cardio", ["cardio"], ["none"], ["knee", "ankle"], ["cardio"], "Able to talk, not sing."),
   E("post_meal_walk", "Post-Meal Walk", "cardio", ["cardio"], ["none"], [], ["cardio"], "10–15 min right after eating — blunts the blood-sugar spike."),
@@ -110,11 +130,23 @@ export const EXERCISES: Exercise[] = [
 ];
 
 export const EXERCISE_BY_ID = new Map(EXERCISES.map((e) => [e.id, e]));
+
+/** Exercises added from outside the built-in library (e.g. Maicie's trainer's sheet). Ids start with "c_". */
+export const isCustomId = (id: string) => id.startsWith("c_");
+export function registerCustomExercises(list: Exercise[]) {
+  for (const e of list) {
+    if (!e?.id || !isCustomId(e.id)) continue;
+    const existing = EXERCISE_BY_ID.get(e.id);
+    if (existing) Object.assign(existing, e);
+    else { EXERCISES.push(e); EXERCISE_BY_ID.set(e.id, e); }
+  }
+}
+export const EXERCISE_KINDS: ExerciseKind[] = ["weight_reps", "reps", "duration", "cardio", "swings", "sprint", "throws", "jump"];
 export const getExercise = (id: string) => EXERCISE_BY_ID.get(id);
 
 /** Compact list for the AI prompt. */
 export function libraryForPrompt(role: "parent" | "athlete") {
-  return EXERCISES.filter((e) => role === "athlete" || !e.tags.some((t) => ["hitting", "throwing"].includes(t)) || e.id === "post_meal_walk")
+  return EXERCISES.filter((e) => role === "athlete" || !e.tags.some((t) => ["hitting", "throwing", "fielding"].includes(t)) || e.id === "post_meal_walk")
     .map((e) => `${e.id} | ${e.name} | ${e.kind} | ${e.equipment.join("/")}`)
     .join("\n");
 }

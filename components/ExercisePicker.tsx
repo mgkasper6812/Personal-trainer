@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { EXERCISES, type Exercise } from "@/lib/exercises";
 
-const FILTERS = ["All", "lower", "upper", "core", "hitting", "speed", "throwing", "plyo", "cardio", "mobility"] as const;
+const FILTERS = ["All", "lower", "upper", "core", "hitting", "fielding", "speed", "throwing", "plyo", "cardio", "mobility", "trainer"] as const;
 
 export default function ExercisePicker({ onPick, onClose, title = "Add exercise" }: { onPick: (e: Exercise) => void; onClose: () => void; title?: string }) {
   const [q, setQ] = useState("");

@@ -12,6 +12,9 @@ import { evaluate } from "./rules";
 import type { LoggedExercise, User, Workout } from "./types";
 import { saveWorkout } from "./workout-save";
 import { cardioExerciseFor, cardioSet } from "./cardio";
+import { listUsers } from "./auth";
+import { getSchedule, getSessions, getTrainerPlan } from "./practice-data";
+import { blocksOn, BLOCK_LABEL, fmtRange, LOCATION_SHORT, sessionTitle } from "./schedule";
 
 type Msg = Anthropic.Beta.BetaMessageParam;
 export type ChatLine = { role: "me" | "coach"; text: string; actions?: string[]; at: string; kind?: "review" | "nudge" | "workout"; replies?: string[]; photos?: number };
@@ -172,6 +175,19 @@ async function context(user: User, date: string) {
     const rv = await db().get<{ grade: string; headline: string; todayFocus: string[] }>(`review:${user.id}:${addDays(date, -1)}`);
     if (rv) ctx.yesterdaysReport = { grade: rv.grade, headline: rv.headline, todayFocus: rv.todayFocus };
   } catch {}
+  // Her week: school/work/trainer, Dad practice sessions, the trainer's plan.
+  const athletes = user.role === "athlete" ? [user] : (await listUsers()).filter((u) => u.role === "athlete");
+  for (const a of athletes.slice(0, 2)) {
+    const monday = mondayOf(date);
+    const [sched, sessions, trainer] = await Promise.all([getSchedule(a.id), getSessions(a.id, monday), getTrainerPlan(a.id)]);
+    const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((d) => {
+      const bl = blocksOn(sched, d).blocks.map((b) => `${b.label || BLOCK_LABEL[b.kind]} ${fmtRange(b)}`);
+      const ss = sessions.filter((x) => x.date === d).map((x) => `practice with Dad ${x.start} at ${LOCATION_SHORT[x.location]}: ${sessionTitle(x)} [${x.status}]${x.plan ? ` drills: ${x.plan.exercises.map((e) => getExercise(e.exerciseId)?.name).join(", ")}` : " (no plan yet)"}`);
+      return `${DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]} ${d}: ${[...bl, ...ss].join("; ") || "free"}`;
+    });
+    const info = { week, trainerPlan: trainer ? `${trainer.title}: her trainer leads strength (his routines are marked as his; never change them). ${trainer.notes}` : "not linked yet" };
+    if (user.role === "athlete") ctx.myWeek = info; else ctx[`${a.name}Week`] = info;
+  }
   if (user.role === "parent") {
     const monday = mondayOf(date);
     const [bio, protein, plan, weights] = await Promise.all([getHealthBio(user.id), getProteinLog(user.id, date), getMealPlan(user.id, monday), getWeights(user.id)]);
@@ -225,6 +241,7 @@ async function runTool(user: User, date: string, name: string, input: Record<str
     if (!rec || !to) return { result: "Unknown routine or exercise id." };
     const r = rec.program.routines.find((x) => x.name.toLowerCase() === String(input.routine_name).toLowerCase());
     if (!r) return { result: `No routine named "${input.routine_name}".` };
+    if (r.key.startsWith("t-")) return { result: `${r.name} is from her trainer — he owns it. Suggest she ask him, or use pain rules for today only.` };
     const from = String(input.from_exercise).toLowerCase();
     const i = r.exercises.findIndex((e) => e.exerciseId === from || getExercise(e.exerciseId)?.name.toLowerCase().includes(from));
     if (i < 0) return { result: `"${input.from_exercise}" isn't in ${r.name}.` };

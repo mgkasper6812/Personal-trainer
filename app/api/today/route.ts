@@ -3,6 +3,8 @@ import { walkedOn, getAlerts, getHabitLog, getMealPlan, getRecipe, getCheckIn, g
 import { addDays, daysBetween, isDate, mondayOf, weekdayName } from "@/lib/dates";
 import { bad, handle, ok } from "@/lib/http";
 import { adjustRoutine, evaluate } from "@/lib/rules";
+import { getPracticeSettings, getSchedule, getSessions } from "@/lib/practice-data";
+import { blocksOn } from "@/lib/schedule";
 
 export const GET = handle(async (req) => {
   const me = await requireUser();
@@ -67,7 +69,20 @@ export const GET = handle(async (req) => {
   // The post-dinner walk (ticked on Tonight)
   const walked = walkedOn(await getHabitLog(target.id, date));
 
+  // Practice with Dad (both see it) and her schedule for the day.
+  const athletes = target.role === "athlete" ? [target] : self ? (await listUsers()).filter((u) => u.role === "athlete") : [];
+  const practice = (await Promise.all(athletes.map(async (a) => {
+    const [list, st] = await Promise.all([getSessions(a.id, monday), getPracticeSettings(a.id)]);
+    return list.filter((x) => x.date === date && x.status !== "skipped").map((x) => ({ ...x, athleteId: a.id, athleteName: a.name, perWeek: st.perWeek }));
+  }))).flat();
+  const practiceWeek = athletes.length ? await (async () => {
+    const [list, st] = await Promise.all([getSessions(athletes[0].id, monday), getPracticeSettings(athletes[0].id)]);
+    return { planned: list.filter((x) => x.status !== "skipped").length, perWeek: st.perWeek, athleteId: athletes[0].id, athleteName: athletes[0].name };
+  })() : null;
+  const dayBlocks = target.role === "athlete" ? blocksOn(await getSchedule(target.id), date).blocks : [];
+
   return ok({
+    practice, practiceWeek, dayBlocks,
     walked,
     dinner,
     me: { id: me.id, name: me.name, role: me.role },

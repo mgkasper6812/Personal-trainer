@@ -466,3 +466,56 @@ button.trow-icon:active { transform: scale(.9); }
 .meal-item-main { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; }
 .entry-edit { margin: 6px 0 10px; padding: 12px; border-radius: 14px; background: var(--card2); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); }
 .entry-edit .seg button { font-size: 13px; }
+
+/* ---- Week, practice, trainer ---- */
+a.button, .file-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 11px 16px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--card); color: var(--text); text-decoration: none; font-weight: 600; cursor: pointer; }
+a.button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
+a.button.wide, .file-btn.wide { width: 100%; }
+label.file-btn { flex-direction: row; color: var(--text); font-size: 15px; }
+.week-nav button { min-height: 36px; padding: 4px 12px; }
+.setup-card { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.practice-list { margin-bottom: 18px; }
+.practice-card, .suggest-card { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line);
+  border-radius: 16px; padding: 12px 14px; margin-bottom: 8px; }
+.suggest-card { border-style: dashed; background: transparent; }
+.practice-card.done { opacity: .75; } .practice-card.skipped { opacity: .5; }
+.pc-when { display: flex; flex-direction: column; align-items: center; min-width: 44px; font-size: 12px; color: var(--muted); }
+.pc-when b { font-family: var(--display); font-size: 17px; color: var(--text); }
+.pc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.week-days { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.wday { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+.wday.today { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.wday-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.wday-head .link { min-height: 0; }
+.wday-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.wchip { font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 99px; background: var(--card2); border: 1px solid var(--line); color: var(--text); min-height: 0; }
+.wchip.k-school { color: #A9C3FF; border-color: #2C3D66; }
+.wchip.k-work { color: #FDBA74; border-color: #5A3A1A; }
+.wchip.k-trainer, .wchip.k-workout.trainer { color: #E9A6FF; border-color: #4D2C5C; }
+.wchip.k-team, .wchip.k-lesson { color: #7BE08A; border-color: #24502C; }
+.wchip.k-practice { color: var(--accent-ink); background: var(--accent); border-color: transparent; }
+.day-blocks { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; text-decoration: none; }
+.block-list { display: flex; flex-direction: column; gap: 6px; }
+.block-row { display: flex; align-items: center; gap: 6px; }
+.block-row select { flex: 1.3; padding: 9px 8px; }
+.block-row input[type=time] { flex: 1; padding: 9px 6px; }
+.block-row .link { min-height: 0; padding: 4px 6px; color: var(--muted); }
+.usual-day { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.usual-day .chips .chip { font-size: 12px; padding: 5px 10px; min-height: 0; }
+.drill-list { list-style: none; padding: 0; margin: 10px 0 0; }
+.drill-list li { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.drill-list li button { min-height: 36px; padding: 6px 14px; }
+.tag-new { display: inline-block; margin-left: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 1px 6px;
+  border-radius: 6px; background: color-mix(in srgb, var(--accent2) 25%, transparent); color: #A9C3FF; }
+.plain-list { list-style: none; padding: 0; margin: 6px 0; } .plain-list li { padding: 5px 0; }
+.trainer-preview { padding: 12px 14px; }
+.check-row { flex-direction: row; align-items: flex-start; gap: 10px; color: var(--text); font-size: 14px; margin: 10px 0 14px; }
+.check-row input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+.practice-today .pt-item + .pt-item { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.week-link { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; margin: 12px 0; border-radius: 14px;
+  background: var(--card); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-weight: 600; }
+.week-link span { color: var(--accent); font-size: 20px; }
+.practice-card .pill { background: var(--card2); color: var(--muted); }
+.practice-card .pill.green { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+.practice-card .pill.yellow { background: color-mix(in srgb, var(--yellow) 18%, transparent); color: var(--yellow); }

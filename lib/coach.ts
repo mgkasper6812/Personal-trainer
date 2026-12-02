@@ -2,11 +2,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 import { db } from "./db";
-import { EXERCISE_BY_ID } from "./exercises";
-import { ExerciseGuide, FoodEstimate, Program, ProgramWire, ProteinEstimate, RecipeBatch, ScreenshotWorkout, programFromWire } from "./schemas";
+import { EXERCISE_BY_ID, libraryForPrompt } from "./exercises";
+import { ExerciseGuide, FoodEstimate, PracticePlanWire, Program, ProgramWire, ShiftRead, TrainerSheet, ProteinEstimate, RecipeBatch, ScreenshotWorkout, programFromWire } from "./schemas";
 import { GUIDE_SYSTEM, RECIPE_SYSTEM, coachSystem, programRequest, recipeRequest } from "./prompts";
 import * as mock from "./mock";
 import type { HealthBio, Profile, Role } from "./types";
+import type { Routine } from "./schemas";
 
 export const MODEL = process.env.COACH_MODEL ?? "claude-opus-5-5";
 // Small, frequent jobs (logging) use the fast model.
@@ -218,4 +219,66 @@ export async function estimateFood(input: { text?: string; images?: Img[] }): Pr
   content.push({ type: "text", text: (input.text?.trim() ? input.text.trim() : images.length ? "Estimate the nutrition of what's shown." : "") + multi });
   const { data } = await ask(FoodEstimate, { system: FOOD_SYSTEM, messages: [{ role: "user", content }], effort: "low", maxTokens: 3000, model: FAST_MODEL });
   return { ...data, items: data.items.filter((i) => i.calories >= 0 && i.calories <= 3000).slice(0, 15) };
+}
+
+// ---------------- Schedules, trainer sheet, practice plans ----------------
+
+type ImgIn = { mediaType: "image/jpeg" | "image/png" | "image/webp"; data: string };
+const imgBlocks = (images: ImgIn[]) => images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mediaType, data: i.data } }));
+
+/** Read work shifts from schedule screenshots (scheduling apps, texts, a photo of a posted schedule). */
+export async function readShifts(images: ImgIn[], weekStart: string): Promise<ShiftRead> {
+  if (mockMode()) return mock.shifts(weekStart);
+  return (await ask(ShiftRead, {
+    system: "You read work schedules from screenshots. Return only shifts for the person whose schedule this is (if several people are listed and it is unclear, return found=false). Use 24-hour times.",
+    messages: [{ role: "user", content: [...imgBlocks(images), { type: "text", text: `The week starts Monday ${weekStart}. When the screenshot shows weekdays without full dates, use dates in that week. List every shift.` }] }],
+    effort: "low", model: FAST_MODEL, maxTokens: 4000,
+  })).data;
+}
+
+/** Turn the trainer's sheet (CSV text, pasted text, or screenshots) into structured workouts. */
+export async function readTrainerSheet(input: { text?: string; images?: ImgIn[] }): Promise<TrainerSheet> {
+  if (mockMode()) return mock.trainerSheet();
+  const lib = libraryForPrompt("athlete");
+  const content = [
+    ...imgBlocks(input.images ?? []),
+    { type: "text" as const, text: `This is a high school softball player's at-home program written by her strength trainer.
+Transcribe it faithfully into workouts — do NOT add, remove or change exercises, sets, reps or loads. Keep his exercise names.
+If an exercise is clearly the same as one in this library, put its id in libraryId; otherwise leave libraryId ''.
+If the sheet has several weeks, use the CURRENT/most recent week only and mention the progression in notes.
+
+Library (id | name | kind | equipment):
+${lib}
+
+${input.text ? `Sheet contents:\n${input.text.slice(0, 40000)}` : "The sheet is in the image(s)."}` },
+  ];
+  return (await ask(TrainerSheet, {
+    system: "You transcribe a coach's written training program into structured data, exactly as written.",
+    messages: [{ role: "user", content }], effort: "medium", maxTokens: 16000,
+  })).data;
+}
+
+/** Draft a drill plan for one practice session with Dad. */
+export async function draftPracticePlan(input: { profile: Profile | null; minutes: number; location: string; equipment: string; focus: string[];
+  week: string[]; recentThrowing: string[]; drills: string }): Promise<Routine> {
+  if (mockMode()) return mock.practicePlan(input.focus, input.minutes);
+  const { data } = await ask(PracticePlanWire, {
+    system: coachSystem("athlete"),
+    messages: [{ role: "user", content: `Plan one ${input.minutes}-minute skill session that her dad runs with her.
+Location: ${input.location} (equipment there: ${input.equipment}). Focus: ${input.focus.join(", ") || "your call — balance hitting, fielding and throwing for the week"}.
+Her week: ${input.week.join("; ")}.
+Recent throwing: ${input.recentThrowing.join("; ") || "none logged"}.
+Rules: start with a dynamic warm-up and band arm care before any throwing; build throwing gradually (catch play before long toss);
+long toss only where there's room (field or big cage); keep swing counts honest (quality over volume); reinforce her hitting cues,
+never change mechanics. Fit the time including short breaks. Use ONLY these drill ids (id | name | kind):
+${input.drills}
+
+Profile: ${JSON.stringify(input.profile)}` }],
+    effort: "medium", maxTokens: 8000,
+  });
+  return {
+    key: "practice", name: data.name, purpose: data.purpose, estMinutes: data.estMinutes,
+    exercises: programFromWire({ title: "", summary: "", blockWeeks: 1, emphasis: [], weeks: [], routines: [{ key: "p", name: "", purpose: "", estMinutes: 0, exercises: data.exercises }],
+      schedule: [], dailyHabits: [], nutrition: null, fueling: "", rules: [] }).routines[0].exercises.filter((e) => EXERCISE_BY_ID.has(e.exerciseId)),
+  };
 }

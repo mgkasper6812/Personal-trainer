@@ -5,6 +5,7 @@ import { isDate, mondayOf } from "@/lib/dates";
 import { EXERCISE_BY_ID } from "@/lib/exercises";
 import { bad, body, handle, ok } from "@/lib/http";
 import type { Routine } from "@/lib/schemas";
+import { applyTrainer, getTrainerPlan } from "@/lib/practice-data";
 
 export const maxDuration = 300;
 
@@ -28,7 +29,10 @@ export const POST = handle(async (req) => {
   const startDate = isDate(b.startDate) ? b.startDate : mondayOf(date);
   const bio = me.role === "parent" ? await getHealthBio(me.id) : null;
   const program = await generateProgram(me.role, me.name, profile, startDate, bio);
-  const record = { program, startDate, createdAt: new Date().toISOString() };
+  let record = { program, startDate, createdAt: new Date().toISOString() };
+  // Keep the trainer's routines and days when the coach rebuilds the rest.
+  const trainer = me.role === "athlete" ? await getTrainerPlan(me.id) : null;
+  if (trainer) record = applyTrainer(record, trainer, date);
   await saveProgram(me.id, record);
   return ok({ record });
 });

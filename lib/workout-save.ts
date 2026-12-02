@@ -1,3 +1,5 @@
+import { getSessions, saveSessions } from "./practice-data";
+import { mondayOf } from "./dates";
 import { getExerciseStats, putWorkout, saveExerciseStats } from "./data";
 import { EXERCISE_BY_ID } from "./exercises";
 import { findPRs, summarize, workoutVolume } from "./stats";
@@ -76,5 +78,12 @@ export async function saveWorkout(uid: string, b: Partial<Workout> & { date: str
     stats: { ...workoutVolume({ exercises }), prs },
   };
   await putWorkout(uid, workout);
+  // A practice session with Dad that was started from its plan counts as done.
+  if (workout.routineKey?.startsWith("practice-")) {
+    const sid = workout.routineKey.slice(9);
+    const monday = mondayOf(workout.date);
+    const list = await getSessions(uid, monday);
+    if (list.some((x) => x.id === sid)) await saveSessions(uid, monday, list.map((x) => (x.id === sid ? { ...x, status: "done" as const } : x)));
+  }
   return workout;
 }

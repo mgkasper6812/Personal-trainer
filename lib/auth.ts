@@ -2,6 +2,7 @@ import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { db } from "./db";
+import { loadCustomExercises } from "./custom-exercises";
 import type { PublicUser, Role, User } from "./types";
 
 const COOKIE = "ft_session";
@@ -83,7 +84,9 @@ export async function currentUser(): Promise<User | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret());
-    return payload.sub ? await getUser(payload.sub) : null;
+    if (!payload.sub) return null;
+    const [u] = await Promise.all([getUser(payload.sub), loadCustomExercises()]);
+    return u;
   } catch {
     return null;
   }
