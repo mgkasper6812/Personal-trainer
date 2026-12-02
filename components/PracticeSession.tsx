@@ -1,7 +1,10 @@
 "use client";
+import { ClipSheet, ClipThumb, useClips } from "./Clips";
+import RecordButton from "./ClipRecorder";
+import type { Clip } from "@/lib/clips";
 import { useMemo, useState } from "react";
 import { api } from "@/lib/client";
-import { EXERCISES, isCustomId, registerCustomExercises, type Exercise } from "@/lib/exercises";
+import { EXERCISES, getExercise, isCustomId, registerCustomExercises, type Exercise } from "@/lib/exercises";
 import { FOCUSES, LOCATION_LABEL, LOCATIONS, sessionTitle, type Location, type Session } from "@/lib/schedule";
 import { startWorkout } from "@/lib/workout-client";
 import { ExerciseListEditor, newTarget } from "./RoutineEditor";
@@ -164,6 +167,8 @@ export default function SessionEditor({ athleteId, initial, canStart, onClose, o
       </div>
       <textarea rows={2} style={{ marginTop: 12 }} placeholder="Notes for this session (what to watch for, cues)" value={s.notes} onChange={(e) => set({ notes: e.target.value })} />
 
+      <SessionClips athleteId={athleteId} session={s} />
+
       {(s.status === "done" || s.date <= localDate()) && s.status !== "skipped" && (
         <RecapForm athleteId={athleteId} session={s} mine={canStart} onSaved={(x) => { setS((cur) => ({ ...cur, status: x.status, recap: x.recap })); onChanged(); }} />
       )}
@@ -178,5 +183,26 @@ export default function SessionEditor({ athleteId, initial, canStart, onClose, o
       </div>
       {lib && <DrillLibrary athleteId={athleteId} added={plan?.exercises.map((e) => e.exerciseId) ?? []} onAdd={addDrill} onClose={() => setLib(false)} />}
     </Sheet>
+  );
+}
+
+/** Clips from this practice, plus Record (tagged to the drill you pick). */
+function SessionClips({ athleteId, session }: { athleteId: string; session: Session }) {
+  const { data, load, q } = useClips(athleteId);
+  const drills = session.plan?.exercises ?? [];
+  const [drill, setDrill] = useState<string>(drills[0]?.exerciseId ?? "");
+  const [open, setOpen] = useState<Clip | null>(null);
+  const clips = data?.clips.filter((c) => c.sessionId === session.id) ?? [];
+  return (
+    <section className="session-clips">
+      <div className="row between"><h3 style={{ margin: 0 }}>Videos</h3>{clips.length > 0 && <span className="small muted">{clips.length} clip{clips.length > 1 ? "s" : ""}</span>}</div>
+      {drills.length > 0 && <select aria-label="Drill for the clip" value={drill} onChange={(e) => setDrill(e.target.value)} style={{ margin: "8px 0" }}>
+        {drills.map((d, i) => <option key={d.exerciseId + i} value={d.exerciseId}>{getExercise(d.exerciseId)?.name ?? d.exerciseId}</option>)}
+        <option value="">Other</option>
+      </select>}
+      <RecordButton athleteId={athleteId} link={{ sessionId: session.id, date: session.date, exerciseId: drill || null }} label="Record" onAdded={() => load()} />
+      {clips.length > 0 && <div className="clip-grid" style={{ marginTop: 10 }}>{clips.map((c) => <ClipThumb key={c.id} c={c} onClick={() => setOpen(c)} />)}</div>}
+      {open && <ClipSheet clip={open} q={q} canEdit onClose={() => setOpen(null)} onChanged={() => load()} />}
+    </section>
   );
 }

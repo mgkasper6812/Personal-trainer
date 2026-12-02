@@ -3,7 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 import { db } from "./db";
 import { EXERCISE_BY_ID, libraryForPrompt } from "./exercises";
-import { ExerciseGuide, FoodEstimate, PracticePlanWire, RadarRead, Program, ProgramWire, ShiftRead, TrainerSheet, ProteinEstimate, RecipeBatch, ScreenshotWorkout, programFromWire } from "./schemas";
+import { ExerciseGuide, FoodEstimate, PracticePlanWire, RadarRead, ClipReviewRead, Program, ProgramWire, ShiftRead, TrainerSheet, ProteinEstimate, RecipeBatch, ScreenshotWorkout, programFromWire } from "./schemas";
 import { GUIDE_SYSTEM, RECIPE_SYSTEM, coachSystem, programRequest, recipeRequest } from "./prompts";
 import * as mock from "./mock";
 import type { HealthBio, Profile, Role } from "./types";
@@ -291,5 +291,18 @@ export async function readRadar(images: ImgIn[]): Promise<{ found: boolean; read
     system: "You read speed readings from Pocket Radar (Smart Coach Radar) app screenshots: session lists, history screens or video overlays. Report each listed speed in mph exactly as shown.",
     messages: [{ role: "user", content: [...imgBlocks(images), { type: "text", text: "List every speed reading shown." }] }],
     effort: "low", model: FAST_MODEL, maxTokens: 3000,
+  })).data;
+}
+
+/** Describe what a few frames of a practice clip show. Observations only — swing and throwing changes belong to her coaches. */
+export async function reviewClip(images: ImgIn[], ctx: { drill: string; kind: string; note: string; value: string }): Promise<{ usable: boolean; observations: string[]; checkWith: string }> {
+  if (mockMode()) return mock.clipReview(ctx.kind);
+  return (await ask(ClipReviewRead, {
+    system: "You look at still frames from a high school softball player's practice video (in time order) and describe what you can see, for her and her dad. " +
+      "Describe, don't fix: neutral observations of positions, balance, timing and where things happen (e.g. where contact looks to be relative to the front foot, head position at contact, finish balance, glove-side direction on a throw, the line of a crow hop). " +
+      "Never prescribe mechanics changes or new cues — her hitting coach and trainer own technique. Be honest about what a few still frames can't show (speed, exact contact). " +
+      "Plain words, short sentences. No praise filler.",
+    messages: [{ role: "user", content: [...imgBlocks(images), { type: "text", text: `Drill: ${ctx.drill}. Type: ${ctx.kind}.${ctx.value ? ` Measured: ${ctx.value}.` : ""}${ctx.note ? ` Their note: ${ctx.note}.` : ""} Frames are in order.` }] }],
+    effort: "medium", maxTokens: 4000,
   })).data;
 }

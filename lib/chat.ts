@@ -14,6 +14,8 @@ import { saveWorkout } from "./workout-save";
 import { cardioExerciseFor, cardioSet } from "./cardio";
 import { listUsers } from "./auth";
 import { getSchedule, getSessions, getTrainerPlan } from "./practice-data";
+import { getClips } from "./clips-data";
+import { clipTitle } from "./clips";
 import { METRIC_TIPS } from "./metric-tips";
 import { blocksOn, BLOCK_LABEL, fmtRange, LOCATION_SHORT, sessionTitle } from "./schedule";
 
@@ -190,6 +192,10 @@ async function context(user: User, date: string) {
     if (user.role === "athlete") ctx.myWeek = info; else ctx[`${a.name}Week`] = info;
     ctx.metricTips = Object.fromEntries(Object.entries(METRIC_TIPS).map(([k, t]) => [k, { test: t.test, train: t.train.map((x) => x.text) }]));
     ctx.pocketRadar = "The family has a Pocket Radar (Smart Coach) for exit velo and throw velo.";
+    try {
+      const clips = (await getClips(a.id)).slice(0, 8);
+      if (clips.length) ctx[`${a.name}RecentVideos`] = clips.map((c) => `${c.date} ${clipTitle(c)}${c.value != null && c.metric ? ` (${c.metric} ${c.value})` : ""}${c.note ? ` — ${c.note}` : ""}${c.review ? ` — coach's look: ${c.review.observations.join(" ")}` : ""}`);
+    } catch {}
   }
   if (user.role === "parent") {
     const monday = mondayOf(date);

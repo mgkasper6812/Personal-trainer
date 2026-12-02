@@ -608,3 +608,46 @@ a.player-link { display: block; text-decoration: none; color: inherit; }
 .tips-ex { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .tips-ex .chip { font-size: 11.5px; padding: 3px 8px; min-height: 0; }
 .tips-src { margin-top: 8px; } .tips-src a { color: var(--muted); }
+/* Video */
+.rec-btns { display: flex; gap: 8px; }
+.rec-btns.in-card { margin: 0 0 8px; }
+.rec-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 12px; font-size: 13px; font-weight: 600; }
+.rec-btn.ghost { flex: 0 0 auto; color: var(--muted); }
+.upload-bar { height: 8px; border-radius: 99px; background: var(--card2); overflow: hidden; margin: 6px 0 4px; }
+.upload-bar div { height: 100%; background: var(--accent); transition: width .3s; }
+.player-stage { position: relative; background: #000; border-radius: 14px; overflow: hidden; display: flex; justify-content: center; }
+.player-stage video { display: block; width: 100%; max-height: 62vh; object-fit: contain; }
+.player.compact .player-stage video { max-height: 52vh; }
+.player-draw { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; touch-action: none; }
+.player-draw.on { pointer-events: auto; cursor: crosshair; }
+.player-scrub { width: 100%; margin: 8px 0 0; accent-color: var(--accent); }
+.player-markline { position: relative; height: 6px; margin: -2px 8px 2px; }
+.player-markline i { position: absolute; top: 0; width: 3px; height: 8px; margin-left: -1px; border-radius: 2px; background: var(--accent2); }
+.player-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.player-row button { min-height: 36px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+.player-row button.on { background: var(--soft); color: var(--accent); border-color: transparent; }
+.player-row .player-play { min-width: 74px; }
+.player-row .primary { background: var(--accent); color: var(--accent-ink); }
+.player-rates { display: inline-flex; gap: 4px; margin-left: auto; }
+.player-rates button { padding: 4px 9px; }
+.mono { font-variant-numeric: tabular-nums; }
+.clip-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.clip-thumb { position: relative; padding: 0; min-height: 0; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: #111; border: 2px solid transparent; display: block; width: 100%; }
+.clip-thumb.sel { border-color: var(--accent); }
+.clip-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.clip-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 5px; background: linear-gradient(transparent, rgba(0,0,0,.75)); color: #fff; text-align: left; display: flex; flex-direction: column; font-size: 10.5px; line-height: 1.2; }
+.clip-cap b { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip-tags { position: absolute; top: 5px; left: 5px; display: flex; gap: 3px; }
+.clip-tags i { font-style: normal; font-size: 10px; font-weight: 800; background: rgba(0,0,0,.6); color: #FFD60A; padding: 2px 5px; border-radius: 6px; }
+.clip-val { position: absolute; top: 5px; right: 5px; font-size: 11px; font-weight: 800; background: var(--accent); color: var(--accent-ink); padding: 2px 6px; border-radius: 6px; }
+.clip-review { margin-top: 14px; padding: 12px; border-radius: 14px; background: var(--card2); }
+.clip-review ul { margin: 6px 0; padding-left: 18px; font-size: 14px; } .clip-review li { margin: 3px 0; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.compare-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.compare-cell.empty { min-height: 200px; justify-content: center; align-items: center; border-style: dashed; color: var(--muted); }
+.compare .player-row { display: none; }
+.compare-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0; padding: 10px 12px; border-radius: 14px; background: var(--soft); }
+.session-clips { margin-top: 16px; }
+.metric-video { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.metric-video .clip-thumb { width: 72px; flex: 0 0 72px; }
+.hl-clip { margin-top: 10px; } .hl-clip video { width: 100%; max-height: 70vh; border-radius: 12px; background: #000; display: block; margin-bottom: 4px; }

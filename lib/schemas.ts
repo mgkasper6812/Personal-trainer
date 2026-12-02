@@ -289,3 +289,9 @@ export const RadarRead = z.object({
   found: z.boolean().describe("False if the image doesn't show radar speed readings"),
   readings: z.array(z.number()).describe("Every speed reading shown, in mph, in the order listed (convert km/h)"),
 });
+
+export const ClipReviewRead = z.object({
+  usable: z.boolean().describe("False if the frames don't show an athlete doing the movement clearly enough to describe"),
+  observations: z.array(z.string()).describe("3–5 plain, neutral observations of what the frames show — positions and timing, not fixes"),
+  checkWith: z.string().describe("One line: what to look at with her hitting/position coach, phrased as a question"),
+});

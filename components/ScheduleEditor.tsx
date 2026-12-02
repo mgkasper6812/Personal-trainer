@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "@/lib/client";
 import { BLOCK_KINDS, BLOCK_LABEL, DAY_SHORT, DOW, fmtRange, type Block, type BlockKind, type ScheduleRecord } from "@/lib/schedule";
 import { toDataUrl } from "./ScreenshotImport";
@@ -11,7 +12,8 @@ const DEFAULTS: Record<BlockKind, [string, string]> = {
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
+  // Rendered at the top of the page so a sheet opened from inside another sheet stacks on top of it.
+  const el = (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="row between" style={{ marginBottom: 10 }}><h2 style={{ margin: 0 }}>{title}</h2><button className="link" aria-label="Close" onClick={onClose}><IconClose /></button></div>
@@ -19,6 +21,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
       </div>
     </div>
   );
+  return typeof document === "undefined" ? el : createPortal(el, document.body);
 }
 export { Sheet };
 

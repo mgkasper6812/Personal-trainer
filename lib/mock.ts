@@ -195,3 +195,11 @@ export function practicePlan(focus: string[], minutes: number) {
     ],
   };
 }
+
+export const clipReview = (kind: string) => ({
+  usable: true,
+  observations: kind === "throw"
+    ? ["The crow hop moves toward the target line.", "Glove side points at the target before the arm comes through.", "She finishes past her front foot, still balanced."]
+    : ["Head stays level through the frames before contact.", "Contact looks to happen out in front of the front foot.", "She finishes balanced on a firm front side."],
+  checkWith: kind === "throw" ? "Is the release point where her coach wants it?" : "Is this the contact point her hitting coach wants for this pitch location?",
+});

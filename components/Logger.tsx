@@ -17,6 +17,7 @@ import ExercisePicker from "./ExercisePicker";
 import { ExerciseSheet } from "./ExerciseInfo";
 import { NumberInput } from "./ui";
 import RadarImport from "./RadarImport";
+import RecordButton from "./ClipRecorder";
 import { applyReadings, RADAR_LABEL, radarFor, radarNote } from "@/lib/radar";
 
 const NEXT_TYPE: Record<SetType, SetType> = { normal: "warmup", warmup: "drop", drop: "failure", failure: "normal" };
@@ -221,6 +222,7 @@ export default function Logger() {
         onRemove={() => update((x) => ({ ...x, exercises: x.exercises.filter((_, i) => i !== ei) }))}
         onInfo={() => setInfo(ex.exerciseId)}
         onRadar={() => setRadar(ei)}
+        clipLink={{ exerciseId: ex.exerciseId, workoutId: w.id, date: w.date, sessionId: w.routineKey?.startsWith("practice-") ? w.routineKey.slice(9) : null }}
       />)}
       {radar !== null && w.exercises[radar] && <RadarImport kind={w.exercises[radar].target?.radar ?? radarFor(w.exercises[radar].exerciseId) ?? (getExercise(w.exercises[radar].exerciseId)?.kind === "throws" ? "throw" : "ev")}
         onClose={() => setRadar(null)} onDone={(r, kind) => update((x) => ({ ...x, exercises: x.exercises.map((e, i) => i === radar
@@ -265,6 +267,7 @@ function ExerciseCard(props: {
   onRest: (v: number) => void; onSuperset: (v: string | null) => void; onMove: (d: -1 | 1) => void; onSwap: () => void; onRemove: () => void;
   onInfo: () => void;
   onRadar: () => void;
+  clipLink: { exerciseId: string; workoutId: string; date: string; sessionId: string | null };
 }) {
   const { ex, ei, stats } = props;
   const e = getExercise(ex.exerciseId)!;
@@ -308,6 +311,10 @@ function ExerciseCard(props: {
         <button className={`radar-btn ${ex.target?.radar ? "on" : ""}`} onClick={() => props.onRadar()}>
           Pocket Radar{ex.target?.radar ? ` · ${RADAR_LABEL[ex.target.radar]}` : ""} — add readings
         </button>
+      )}
+      {(e.kind === "swings" || e.kind === "throws" || e.kind === "sprint" || e.tags.includes("fielding")) && (
+        <RecordButton className="in-card" link={props.clipLink} label="Record a rep"
+          values={ex.sets.map((s) => s.topEV ?? s.topSpeed ?? (e.kind === "sprint" ? s.seconds : undefined)).filter((v): v is number => typeof v === "number")} />
       )}
       <p className="small muted cue">{ex.target?.notes || e.cue}</p>
       <input className="note-input" placeholder="Add a note" value={ex.notes} onChange={(ev) => props.onNotes(ev.target.value)} />

@@ -9,6 +9,8 @@ import { LineChart, NumberInput } from "./ui";
 import RadarImport from "./RadarImport";
 import { METRIC_TIPS } from "@/lib/metric-tips";
 import { getExercise } from "@/lib/exercises";
+import { ClipSheet, ClipThumb, useClips } from "./Clips";
+import type { Clip } from "@/lib/clips";
 
 export type NumbersRes = {
   self: boolean; viewerRole: "parent" | "athlete";
@@ -69,7 +71,7 @@ export function usePlayerCard(user: string | null, enabled: boolean) {
   return d;
 }
 
-function MetricCard({ m, canEdit, onGoal }: { m: MetricView; canEdit: boolean; onGoal: (v: number | null) => void }) {
+function MetricCard({ m, canEdit, onGoal, video, onVideo }: { m: MetricView; canEdit: boolean; onGoal: (v: number | null) => void; video?: Clip; onVideo?: (c: Clip) => void }) {
   const [edit, setEdit] = useState(false);
   const [g, setG] = useState<number | null>(m.goal);
   const st = levelStatus(m, m.best);
@@ -109,6 +111,7 @@ function MetricCard({ m, canEdit, onGoal }: { m: MetricView; canEdit: boolean; o
         </>)}
       </div>
       {m.points.length >= 2 && <LineChart points={m.points.map((p) => ({ x: p.date, y: p.v }))} unit={m.unit} lowerIsBetter={m.lower} />}
+      {video && onVideo && <div className="metric-video"><ClipThumb c={video} onClick={() => onVideo(video)} /><span className="small"><b>Best on video</b><br /><span className="muted">See what {fmtNum(video.value, m.decimals)} {m.unit} looks like.</span></span></div>}
       {m.best == null && <p className="small muted" style={{ margin: "4px 0 0" }}>Not logged yet — record it in a workout, on Test Day, or as a Pocket Radar session.</p>}
       <Tips k={m.key} />
     </section>
@@ -181,7 +184,7 @@ export function recruitingText(d: NumbersRes) {
   return [`${a.name}${a.gradYear ? ` — Class of ${a.gradYear}` : ""}${a.position ? ` · ${a.position}` : ""}${a.bats ? ` · Bats ${a.bats}/Throws ${a.throws}` : ""}`, ...lines].join("\n");
 }
 
-function Recruiting({ d, onShare }: { d: NumbersRes; onShare: (on: boolean) => void }) {
+function Recruiting({ d, highlights, onShare }: { d: NumbersRes; highlights: number; onShare: (on: boolean) => void }) {
   const [copied, setCopied] = useState("");
   const link = d.share ? `${typeof window !== "undefined" ? window.location.origin : ""}/n/${d.share}` : null;
   const copy = async (t: string, what: string) => { try { await navigator.clipboard.writeText(t); setCopied(what); setTimeout(() => setCopied(""), 2000); } catch { setCopied("error"); } };
@@ -192,7 +195,7 @@ function Recruiting({ d, onShare }: { d: NumbersRes; onShare: (on: boolean) => v
       <button className="wide" onClick={() => copy(recruitingText(d), "text")}>{copied === "text" ? "Copied ✓" : "Copy numbers"}</button>
       <div style={{ height: 10 }} />
       {link ? (<>
-        <p className="small muted" style={{ margin: "0 0 6px" }}>Anyone with this link sees her numbers card (name, class, position, numbers — nothing else).</p>
+        <p className="small muted" style={{ margin: "0 0 6px" }}>Anyone with this link sees her numbers card (name, class, position, numbers{highlights ? `, and ${highlights} highlight clip${highlights > 1 ? "s" : ""}` : ""} — nothing else).</p>
         <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
           <button style={{ flex: 1 }} onClick={() => copy(link, "link")}>{copied === "link" ? "Link copied ✓" : "Copy share link"}</button>
           <button className="link danger-text" onClick={() => onShare(false)}>Turn off</button>
@@ -206,19 +209,24 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
   const [d, setD] = useState<NumbersRes | null>(null);
   const [err, setErr] = useState("");
   const [radar, setRadar] = useState(false);
+  const clips = useClips(viewUser ?? undefined);
+  const [clip, setClip] = useState<Clip | null>(null);
   const q = viewUser ? `?user=${viewUser}` : "";
   const load = useCallback(() => api<NumbersRes>(`/api/numbers?today=${localDate()}${viewUser ? `&user=${viewUser}` : ""}`).then(setD, (e) => setErr(e.message)), [viewUser]);
   useEffect(() => { load(); }, [load]);
   const post = async (b: Record<string, unknown>) => { try { await api(`/api/numbers${q}`, { body: b }); load(); } catch (e) { setErr((e as Error).message); } };
   if (!d) return <main>{err ? <p className="error">{err}</p> : <p className="muted"><span className="spinner" />Loading…</p>}</main>;
   const withData = d.metrics.filter((m) => m.best != null);
+  const bestVideo = (m: MetricView) => (clips.data?.clips ?? []).filter((c) => c.metric === m.key && c.value != null)
+    .sort((a, b) => (m.lower ? a.value! - b.value! : b.value! - a.value!))[0];
+  const highlights = (clips.data?.clips ?? []).filter((c) => c.highlight).length;
   const empty = d.metrics.filter((m) => m.best == null);
   return (
     <main>
       {!d.self && <BackButton fallback="/family" />}
       <div className="row between" style={{ marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>{d.self ? "Numbers" : `${d.athlete.name}'s numbers`}</h1>
-        <Link href={`/progress${q}`} className="small">Workouts & records ›</Link>
+        <span className="row" style={{ gap: 12 }}><Link href={`/clips${q}`} className="small">Videos ›</Link><Link href={`/progress${q}`} className="small">Records ›</Link></span>
       </div>
       <PlayerCard d={d} />
       {err && <p className="error">{err}</p>}
@@ -226,7 +234,8 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
         <button className="link small" onClick={() => setRadar(true)}>+ Pocket Radar session</button></div>
       {radar && <RadarImport title="Pocket Radar session" action="Save session" onClose={() => setRadar(false)}
         onDone={async (readings, kind) => { await api("/api/radar", { body: { action: "save", kind, readings, date: localDate(), ...(viewUser ? { user: viewUser } : {}) } }); load(); }} />}
-      {[...withData, ...empty].map((m) => <MetricCard key={m.key} m={m} canEdit onGoal={(v) => post({ action: "goal", key: m.key, value: v })} />)}
+      {[...withData, ...empty].map((m) => <MetricCard key={m.key} m={m} canEdit onGoal={(v) => post({ action: "goal", key: m.key, value: v })} video={bestVideo(m)} onVideo={setClip} />)}
+      {clip && <ClipSheet clip={clip} q={clips.q} canEdit onClose={() => setClip(null)} onChanged={() => clips.load()} />}
       <p className="small muted">{BENCH_NOTE}</p>
       <Events d={d} onSave={(events) => post({ action: "events", events })} />
       <Badges list={d.progress.badges} />
@@ -243,7 +252,7 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
           ))}
         </section>
       )}
-      <Recruiting d={d} onShare={(on) => post({ action: "share", on })} />
+      <Recruiting d={d} highlights={highlights} onShare={(on) => post({ action: "share", on })} />
     </main>
   );
 }
