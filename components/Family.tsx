@@ -12,6 +12,7 @@ export default function Family() {
   const [err, setErr] = useState("");
   const [f, setF] = useState({ name: "", username: "", password: "" });
   const [adding, setAdding] = useState(false);
+  const [edit, setEdit] = useState<string | null>(null);
   const load = useCallback(() => api<Res>(`/api/family?date=${localDate()}`).then(setR, (e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
 
@@ -41,13 +42,15 @@ export default function Family() {
             <h2 style={{ margin: 0 }}>{m.name}{m.id === r.me.id ? " (you)" : ""}</h2>
             {m.status ? <span className={`pill ${m.status}`}>{label[m.status]}</span> : <span className="small muted">{m.checkedIn ? "" : "No check-in today"}</span>}
           </div>
-          {!m.hasProgram ? (
-            <p className="muted small">{m.id === r.me.id ? "Setup not finished." : `Waiting for ${m.name} to sign in and finish setup (@${m.username}).`}</p>
+          <p className="small muted" style={{ margin: "4px 0 0" }}>Login: <b>@{m.username}</b> · <button className="link small" onClick={() => setEdit(edit === m.id ? null : m.id)}>{edit === m.id ? "Close" : "Manage login"}</button></p>
+          {edit === m.id && <LoginEditor m={m} onSaved={() => { setEdit(null); load(); }} />}
+          {!m.hasProfile || !m.hasProgram ? (
+            <p className="muted small">Not set up yet — <a href="/me/setup">apply a setup code</a>.</p>
           ) : (<>
             <p className="small muted">{m.programTitle} · {m.workoutsThisWeek} workout{m.workoutsThisWeek === 1 ? "" : "s"} in the last 7 days</p>
             {m.recent.map((w) => <p key={w.id} className="small" style={{ margin: "4px 0" }}>✓ {w.name} <span className="muted">· {w.date}{w.prs ? ` · ${w.prs} PR` : ""}</span></p>)}
           </>)}
-          {m.id !== r.me.id && m.hasProgram && (
+          {m.id !== r.me.id && (m.hasProgram || m.hasProfile) && (
             <div className="row" style={{ marginTop: 8, gap: 16 }}>
               <a href={`/today?user=${m.id}`}>Today</a><a href={`/history?user=${m.id}`}>History</a><a href={`/routines?user=${m.id}`}>Program</a>{m.role === "athlete" && <><a href={`/week?athlete=${m.id}`}>Week &amp; practice</a><a href={`/numbers?user=${m.id}`}>Numbers</a><a href={`/clips?user=${m.id}`}>Videos</a></>}
             </div>
@@ -70,5 +73,31 @@ export default function Family() {
         <p className="small muted">Estimated from token counts. Most of the app runs without the AI; it&apos;s used to build programs.</p>
       </div>
     </main>
+  );
+}
+
+/** Change a member's name, username or password. */
+function LoginEditor({ m, onSaved }: { m: Member; onSaved: () => void }) {
+  const [f, setF] = useState({ name: m.name, username: m.username, password: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState("");
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setErr(""); setDone("");
+    try {
+      await api("/api/members", { body: { action: "update", id: m.id, name: f.name, username: f.username, password: f.password || undefined } });
+      setDone(f.password ? `Saved. New password: ${f.password}` : "Saved."); setTimeout(onSaved, f.password ? 4000 : 800);
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  }
+  return (
+    <form onSubmit={save} style={{ display: "grid", gap: 10, marginTop: 10 }}>
+      <label className="small">Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+      <label className="small">Username<input value={f.username} autoCapitalize="none" autoCorrect="off" onChange={(e) => setF({ ...f, username: e.target.value })} /></label>
+      <label className="small">New password<input value={f.password} placeholder="Leave blank to keep it" autoCapitalize="none" autoCorrect="off" onChange={(e) => setF({ ...f, password: e.target.value })} /></label>
+      {err && <p className="error">{err}</p>}
+      {done && <p className="small" style={{ color: "var(--green)" }}>{done}</p>}
+      <button className="primary" disabled={busy}>{busy ? "Saving…" : "Save login"}</button>
+    </form>
   );
 }

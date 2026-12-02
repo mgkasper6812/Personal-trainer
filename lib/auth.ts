@@ -53,6 +53,28 @@ export async function createUser(input: { name: string; username: string; passwo
   return user;
 }
 
+/** Change a login's name, username or password (a parent manages the family's logins). */
+export async function updateLogin(id: string, input: { name?: string; username?: string; password?: string }) {
+  const user = await getUser(id);
+  if (!user) throw new Error("Account not found.");
+  const next = { ...user };
+  if (input.name != null && input.name.trim()) next.name = input.name.trim().slice(0, 40);
+  if (input.username != null && input.username.trim().toLowerCase() !== user.username) {
+    const username = input.username.trim().toLowerCase();
+    if (!/^[a-z0-9_.-]{2,32}$/.test(username)) throw new Error("Username: 2–32 letters, numbers, . _ -");
+    if (await db().get(`username:${username}`)) throw new Error("That username is taken.");
+    await db().set(`username:${username}`, user.id);
+    await db().del(`username:${user.username}`);
+    next.username = username;
+  }
+  if (input.password) {
+    if (input.password.length < 6) throw new Error("Password must be at least 6 characters.");
+    next.passHash = await bcrypt.hash(input.password, 10);
+  }
+  await db().set(`user:${id}`, next);
+  return next;
+}
+
 export async function verifyLogin(username: string, password: string) {
   const id = await db().get<string>(`username:${username.trim().toLowerCase()}`);
   const user = id ? await getUser(id) : null;
