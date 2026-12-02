@@ -7,6 +7,7 @@ import { BENCH_NOTE, fmtNum, levelPos, levelStatus, type MetricView } from "@/li
 import type { Badge, Progress } from "@/lib/numbers-data";
 import { LineChart, NumberInput } from "./ui";
 import RadarImport from "./RadarImport";
+import { Sheet } from "./ScheduleEditor";
 import { METRIC_TIPS } from "@/lib/metric-tips";
 import { getExercise } from "@/lib/exercises";
 import { ClipSheet, ClipThumb, useClips } from "./Clips";
@@ -225,10 +226,38 @@ function Recruiting({ d, highlights, onShare }: { d: NumbersRes; highlights: num
   );
 }
 
+/** Enter test results on the day they happened — a showcase, ODM testing, last spring's numbers. */
+function TestSheet({ metrics, onClose, onSave }: { metrics: MetricView[]; onClose: () => void; onSave: (b: { date: string; name: string; values: Record<string, number> }) => Promise<void> }) {
+  const [date, setDate] = useState("");
+  const [name, setName] = useState("");
+  const [vals, setVals] = useState<Record<string, number | null>>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const values = Object.fromEntries(Object.entries(vals).filter(([, v]) => v != null && v > 0)) as Record<string, number>;
+  return (
+    <Sheet title="Test results" onClose={onClose}>
+      <p className="small muted" style={{ marginTop: 0 }}>Saved on the day they were recorded, so her charts show the progress since.</p>
+      <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
+        <label className="small" style={{ flex: 1 }}>Date<input type="date" max={localDate()} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label className="small" style={{ flex: 1.3 }}>Where / what<input placeholder="e.g. ODM testing" value={name} onChange={(e) => setName(e.target.value)} /></label>
+      </div>
+      {metrics.map((m) => (
+        <label key={m.key} className="test-row small"><span>{m.label} <span className="muted">({m.unit})</span></span>
+          <NumberInput aria-label={m.label} value={vals[m.key] ?? null} decimals={m.decimals} onChange={(v) => setVals((x) => ({ ...x, [m.key]: v }))} /></label>
+      ))}
+      {err && <p className="error">{err}</p>}
+      <button className="primary wide" style={{ marginTop: 12 }} disabled={busy || !date || !Object.keys(values).length}
+        onClick={async () => { setBusy(true); setErr(""); try { await onSave({ date, name, values }); onClose(); } catch (e) { setErr((e as Error).message); setBusy(false); } }}>
+        {busy ? "Saving…" : `Save ${Object.keys(values).length || ""} result${Object.keys(values).length === 1 ? "" : "s"}`}</button>
+    </Sheet>
+  );
+}
+
 export default function Numbers({ viewUser }: { viewUser: string | null }) {
   const [d, setD] = useState<NumbersRes | null>(null);
   const [err, setErr] = useState("");
   const [radar, setRadar] = useState(false);
+  const [test, setTest] = useState(false);
   const clips = useClips(viewUser ?? undefined);
   const [clip, setClip] = useState<Clip | null>(null);
   const q = viewUser ? `?user=${viewUser}` : "";
@@ -251,7 +280,8 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
       <PlayerCard d={d} />
       {err && <p className="error">{err}</p>}
       <div className="section-label row between"><span>{d.self ? "My numbers" : "Numbers"}</span>
-        <button className="link small" onClick={() => setRadar(true)}>+ Pocket Radar session</button></div>
+        <span className="row" style={{ gap: 12 }}><button className="link small" onClick={() => setTest(true)}>+ Test results</button><button className="link small" onClick={() => setRadar(true)}>+ Pocket Radar</button></span></div>
+      {test && <TestSheet metrics={d.metrics} onClose={() => setTest(false)} onSave={async (b) => { await api(`/api/numbers${q}`, { body: { action: "test", ...b } }); load(); }} />}
       {radar && <RadarImport title="Pocket Radar session" action="Save session" onClose={() => setRadar(false)}
         onDone={async (readings, kind) => { await api("/api/radar", { body: { action: "save", kind, readings, date: localDate(), ...(viewUser ? { user: viewUser } : {}) } }); load(); }} />}
       {[...withData, ...empty].map((m) => <MetricCard key={m.key} m={m} canEdit onGoal={(v) => post({ action: "goal", key: m.key, value: v })} video={bestVideo(m)} onVideo={setClip} target={d.athlete.targetLevel} />)}

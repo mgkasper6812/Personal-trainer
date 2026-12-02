@@ -2,10 +2,12 @@ import { requireUser } from "@/lib/auth";
 import { getProfile, saveProfile } from "@/lib/data";
 import { addDays, isDate, mondayOf } from "@/lib/dates";
 import { bad, body, handle, ok } from "@/lib/http";
-import { METRIC_BY_KEY, type MetricKey } from "@/lib/numbers";
+import { METRIC_BY_KEY, testExercises, type MetricKey } from "@/lib/numbers";
 import { athleteProfile, getGoals, getShareToken, metricsFor, newShareToken, progressFor, revokeShare, saveGoals, upcomingEvents } from "@/lib/numbers-data";
 import { getSessions, practicePair } from "@/lib/practice-data";
 import { sessionTitle } from "@/lib/schedule";
+import { saveWorkout } from "@/lib/workout-save";
+import type { Workout } from "@/lib/types";
 import { seasonPhase } from "@/lib/setup-code";
 
 async function who(req: Request) {
@@ -43,7 +45,18 @@ export const POST = handle(async (req) => {
   const w = await who(req);
   if (w.err) return w.err;
   const { athlete } = w;
-  const b = await body<{ action: string; key: MetricKey; value: number | null; events: { name: string; date: string }[]; on: boolean }>(req);
+  const b = await body<{ action: string; key: MetricKey; value: number | null; events: { name: string; date: string }[]; on: boolean;
+    date: string; name: string; values: Partial<Record<MetricKey, number>> }>(req);
+  if (b.action === "test") {
+    // Past or present test results (e.g. a showcase or ODM testing), saved on the day they were recorded.
+    const today = new Date(Date.now() + 14 * 3600 * 1000).toISOString().slice(0, 10);
+    if (!isDate(b.date) || b.date > today) return bad("Pick the date the testing happened.");
+    const exercises = testExercises(b.values ?? {});
+    if (!exercises.length) return bad("Enter at least one number.");
+    const at = `${b.date}T12:00:00.000Z`;
+    await saveWorkout(athlete.id, { date: b.date, name: (b.name ?? "").trim().slice(0, 60) || "Testing", routineKey: null, startedAt: at, endedAt: at, notes: "", exercises } as unknown as Workout);
+    return ok({ saved: exercises.length });
+  }
   if (b.action === "goal") {
     const m = b.key ? METRIC_BY_KEY.get(b.key) : null;
     if (!m) return bad("Unknown number");

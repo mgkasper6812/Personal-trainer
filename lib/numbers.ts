@@ -77,3 +77,18 @@ export function levelPos(m: Pick<MetricView, "levels" | "lower">, v: number) {
   if (m.lower) f = ((l.hi ?? l.lo) - v) / span;
   return Math.min(0.98, (i + Math.max(0.05, Math.min(1, f))) / ls.length);
 }
+
+/** Which drill and field a test number is logged as (the same ones Numbers reads). */
+const TEST_SET: Record<MetricKey, { id: string; field: string; count?: boolean }> = {
+  batSpeed: { id: "dry_swings", field: "topSpeed", count: true }, teeEV: { id: "tee_work", field: "topEV", count: true },
+  frontTossEV: { id: "front_toss", field: "topEV", count: true }, throwVelo: { id: "of_velo_test", field: "topSpeed", count: true },
+  homeToFirst: { id: "home_to_first", field: "seconds" }, dash60: { id: "sprint_60", field: "seconds" }, broadJump: { id: "broad_jump", field: "distance" },
+};
+/** Test results → logged exercises (one set each) for a "Testing" workout. */
+export function testExercises(values: Partial<Record<string, unknown>>) {
+  return Object.entries(values).flatMap(([k, raw]) => {
+    const t = TEST_SET[k as MetricKey]; const v = Number(raw);
+    if (!t || !Number.isFinite(v) || v <= 0 || v > 400) return [];
+    return [{ exerciseId: t.id, notes: "", restSec: 0, superset: null, sets: [{ type: "normal" as const, done: true, ...(t.count ? { count: 1 } : {}), [t.field]: Math.round(v * 100) / 100 }] }];
+  });
+}

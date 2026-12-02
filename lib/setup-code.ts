@@ -25,6 +25,7 @@ export type SetupPayload = {
   profile: Partial<AthleteProfile> | Partial<AdultProfile>;
   goals?: Partial<Record<MetricKey, number>>;
   usualWeek?: Block[][]; // Sun..Sat
+  tests?: { date: string; name: string; values: Partial<Record<MetricKey, number>>; note?: string }[]; // past test results, logged on their date
   buildProgram?: boolean;
 };
 

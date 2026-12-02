@@ -1,14 +1,15 @@
 import { requireUser } from "@/lib/auth";
 import { generateProgram } from "@/lib/coach";
-import { getHealthBio, getProfile, getProgram, saveProfile, saveProgram } from "@/lib/data";
+import { getHealthBio, getProfile, getProgram, listWorkouts, saveProfile, saveProgram } from "@/lib/data";
 import { isDate, mondayOf } from "@/lib/dates";
 import { bad, body, handle, ok } from "@/lib/http";
-import { METRIC_BY_KEY, type MetricKey } from "@/lib/numbers";
+import { METRIC_BY_KEY, testExercises, type MetricKey } from "@/lib/numbers";
+import { saveWorkout } from "@/lib/workout-save";
 import { getGoals, saveGoals } from "@/lib/numbers-data";
 import { applyTrainer, getSchedule, getTrainerPlan, practicePair, saveSchedule } from "@/lib/practice-data";
 import { cleanBlocks } from "@/lib/schedule";
 import { decodeSetup, mergeProfile } from "@/lib/setup-code";
-import type { AthleteProfile } from "@/lib/types";
+import type { AthleteProfile, Workout } from "@/lib/types";
 
 export const maxDuration = 300;
 
@@ -30,7 +31,8 @@ export const POST = handle(async (req) => {
     `For ${target.name}${existing ? " — updates the current setup" : " — first setup"}`,
     ...(profile.kind === "athlete" ? athleteLines(profile) : [`${profile.goals.join(", ")} · ${profile.daysPerWeek} days/week`]),
     ...(goals.length ? [`Goals: ${goals.map(([k, v]) => `${METRIC_BY_KEY.get(k)!.short} ${v}`).join(", ")}`] : []),
-    ...(p.usualWeek ? ["Sets her usual week (school, work, trainer)"] : []),
+    ...(p.tests ?? []).filter((t) => isDate(t.date)).map((t) => `Logs ${t.name} (${t.date}): ${Object.entries(t.values).map(([k, v]) => `${METRIC_BY_KEY.get(k as MetricKey)?.short ?? k} ${v}`).join(", ")}`),
+    ...(p.usualWeek ? [`Sets the usual week's ${[...new Set(p.usualWeek.flat().map((x) => x.kind))].join(" & ")} times (keeps anything else already there)`] : []),
     ...(p.buildProgram || !(await getProgram(target.id)) ? [target.role === "athlete" ? "Builds her training program (keeps the trainer's routines)" : "Builds the training program"] : []),
   ];
   if (!b.apply) return ok({ summary });
@@ -38,8 +40,22 @@ export const POST = handle(async (req) => {
   await saveProfile(target.id, profile);
   if (goals.length) await saveGoals(target.id, { ...(await getGoals(target.id)), ...Object.fromEntries(goals) });
   if (Array.isArray(p.usualWeek) && p.usualWeek.length === 7) {
+    // Replace only the kinds of blocks the code sets (e.g. school); keep work shifts, gym times etc. already entered.
     const sched = await getSchedule(target.id);
-    await saveSchedule(target.id, { ...sched, usual: p.usualWeek.map((d) => cleanBlocks(d)) });
+    const incoming = p.usualWeek.map((d) => cleanBlocks(d));
+    const kinds = new Set(incoming.flat().map((x) => x.kind));
+    const usual = incoming.map((d, i) => [...(sched.usual[i] ?? []).filter((x) => !kinds.has(x.kind)), ...d].sort((a, c) => a.start.localeCompare(c.start)));
+    await saveSchedule(target.id, { ...sched, usual });
+  }
+  // Past test results, once each (skips any already logged with the same name and date)
+  const have = await listWorkouts(target.id);
+  for (const t of p.tests ?? []) {
+    const name = String(t.name ?? "Testing").slice(0, 60);
+    if (!isDate(t.date) || have.some((w) => w.date === t.date && w.name === name)) continue;
+    const exercises = testExercises(t.values ?? {});
+    if (!exercises.length) continue;
+    const at = `${t.date}T12:00:00.000Z`;
+    await saveWorkout(target.id, { date: t.date, name, routineKey: null, startedAt: at, endedAt: at, notes: String(t.note ?? "").slice(0, 500), exercises } as unknown as Workout);
   }
   const today = isDate(b.today) ? b.today : new Date().toISOString().slice(0, 10);
   if (p.buildProgram || !(await getProgram(target.id))) {
