@@ -11,10 +11,13 @@ import { METRIC_TIPS } from "@/lib/metric-tips";
 import { getExercise } from "@/lib/exercises";
 import { ClipSheet, ClipThumb, useClips } from "./Clips";
 import type { Clip } from "@/lib/clips";
+import type { AthleteProfile } from "@/lib/types";
 
 export type NumbersRes = {
   self: boolean; viewerRole: "parent" | "athlete";
-  athlete: { id: string; name: string; position: string; gradYear: number | null; bats: string | null; throws: string | null };
+  athlete: { id: string; name: string; position: string; secondary: string[]; gradYear: number | null; bats: string | null; throws: string | null;
+    targetLevel: "open" | "D1" | "D2" | "D3" | null; recruiting: AthleteProfile["recruiting"] | null;
+    season: { phase: string; inSeason: boolean; endsIn: number | null; next: { name: string; start: string } | null } };
   metrics: MetricView[]; progress: Progress; events: { name: string; date: string }[]; allEvents: { name: string; date: string }[];
   recaps: { id: string; date: string; title: string; rating: number | null; clicked: string[]; note: string; dadNote: string }[];
   share: string | null;
@@ -45,6 +48,7 @@ export function PlayerCard({ d, compact }: { d: NumbersRes; compact?: boolean })
         </div>
         {d.progress.streak > 0 && <div className="pc-streak"><b>{d.progress.streak}</b><span>week{d.progress.streak === 1 ? "" : "s"}<br />streak</span></div>}
       </div>
+      {a.season && <div className="pc-season">{a.season.phase}{!a.season.inSeason && a.season.next && a.season.endsIn != null ? ` · ${a.season.next.name} in ${Math.round(a.season.endsIn / 7)} wk` : a.season.inSeason && a.season.endsIn != null ? ` · ${a.season.endsIn} days left` : ""}</div>}
       {next && (
         <div className="pc-count"><b>{daysTo(next.date) === 0 ? "Today" : `${daysTo(next.date)} day${daysTo(next.date) === 1 ? "" : "s"}`}</b> to {next.name} · {short(next.date)}</div>
       )}
@@ -71,7 +75,7 @@ export function usePlayerCard(user: string | null, enabled: boolean) {
   return d;
 }
 
-function MetricCard({ m, canEdit, onGoal, video, onVideo }: { m: MetricView; canEdit: boolean; onGoal: (v: number | null) => void; video?: Clip; onVideo?: (c: Clip) => void }) {
+function MetricCard({ m, canEdit, onGoal, video, onVideo, target }: { m: MetricView; canEdit: boolean; onGoal: (v: number | null) => void; video?: Clip; onVideo?: (c: Clip) => void; target?: string | null }) {
   const [edit, setEdit] = useState(false);
   const [g, setG] = useState<number | null>(m.goal);
   const st = levelStatus(m, m.best);
@@ -96,6 +100,7 @@ function MetricCard({ m, canEdit, onGoal, video, onVideo }: { m: MetricView; can
             {st.reached ? <>In the <b>{st.reached.label}</b> range. </> : null}
             {st.next ? <>{fmtNum(st.gap, m.decimals)} {m.unit} to {st.next.label}.</> : <>Top of the chart.</>}
           </div>}
+          {m.best != null && <TargetLine m={m} target={target} />}
         </div>
       )}
       <div className="goal-row">
@@ -116,6 +121,17 @@ function MetricCard({ m, canEdit, onGoal, video, onVideo }: { m: MetricView; can
       <Tips k={m.key} />
     </section>
   );
+}
+
+/** Distance to the level they're aiming for (e.g. D1), when it's on this chart and not already the next step. */
+function TargetLine({ m, target }: { m: MetricView; target?: string | null }) {
+  const lv = target && target !== "open" ? m.levels?.find((l) => l.label === target) : null;
+  if (!lv || m.best == null) return null;
+  const st = levelStatus(m, m.best);
+  if (st?.reached?.label === lv.label) return <div className="small target-line">✓ In the {lv.label} range — her target</div>;
+  if (st?.next?.label === lv.label) return null;
+  const gap = Math.round(Math.abs((m.lower ? m.best - (lv.hi ?? lv.lo) : lv.lo - m.best)) * 100) / 100;
+  return <div className="small target-line">Target {lv.label}: {fmtNum(gap, m.decimals)} {m.unit} to go</div>;
 }
 
 function Tips({ k }: { k: MetricView["key"] }) {
@@ -181,7 +197,11 @@ function Events({ d, onSave }: { d: NumbersRes; onSave: (e: { name: string; date
 export function recruitingText(d: NumbersRes) {
   const a = d.athlete;
   const lines = d.metrics.filter((m) => m.best != null).map((m) => `${m.label}: ${val(m, m.best)}${m.unit === "mph" ? " mph" : ""}${m.bestDate ? ` (${short(m.bestDate)})` : ""}`);
-  return [`${a.name}${a.gradYear ? ` — Class of ${a.gradYear}` : ""}${a.position ? ` · ${a.position}` : ""}${a.bats ? ` · Bats ${a.bats}/Throws ${a.throws}` : ""}`, ...lines].join("\n");
+  const r = a.recruiting ?? {};
+  const pos = [a.position, ...(a.secondary ?? [])].filter(Boolean).join("/");
+  const info = [r.heightIn ? `${Math.floor(r.heightIn / 12)}'${r.heightIn % 12}"` : "", r.gpa ? `GPA ${r.gpa}` : "", r.testScores ?? ""].filter(Boolean).join(" · ");
+  const teams = [r.travelTeam && `${r.travelTeam}${r.travelNumber ? ` #${r.travelNumber}` : ""}`, r.hsTeam && `${r.hsTeam}${r.hsNumber ? ` #${r.hsNumber}` : ""}`].filter(Boolean).join(" · ");
+  return [`${a.name}${a.gradYear ? ` — Class of ${a.gradYear}` : ""}${pos ? ` · ${pos}` : ""}${a.bats ? ` · Bats ${a.bats}/Throws ${a.throws}` : ""}`, info, teams, ...lines].filter(Boolean).join("\n");
 }
 
 function Recruiting({ d, highlights, onShare }: { d: NumbersRes; highlights: number; onShare: (on: boolean) => void }) {
@@ -234,7 +254,7 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
         <button className="link small" onClick={() => setRadar(true)}>+ Pocket Radar session</button></div>
       {radar && <RadarImport title="Pocket Radar session" action="Save session" onClose={() => setRadar(false)}
         onDone={async (readings, kind) => { await api("/api/radar", { body: { action: "save", kind, readings, date: localDate(), ...(viewUser ? { user: viewUser } : {}) } }); load(); }} />}
-      {[...withData, ...empty].map((m) => <MetricCard key={m.key} m={m} canEdit onGoal={(v) => post({ action: "goal", key: m.key, value: v })} video={bestVideo(m)} onVideo={setClip} />)}
+      {[...withData, ...empty].map((m) => <MetricCard key={m.key} m={m} canEdit onGoal={(v) => post({ action: "goal", key: m.key, value: v })} video={bestVideo(m)} onVideo={setClip} target={d.athlete.targetLevel} />)}
       {clip && <ClipSheet clip={clip} q={clips.q} canEdit onClose={() => setClip(null)} onChanged={() => clips.load()} />}
       <p className="small muted">{BENCH_NOTE}</p>
       <Events d={d} onSave={(events) => post({ action: "events", events })} />

@@ -651,3 +651,5 @@ a.player-link { display: block; text-decoration: none; color: inherit; }
 .metric-video { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .metric-video .clip-thumb { width: 72px; flex: 0 0 72px; }
 .hl-clip { margin-top: 10px; } .hl-clip video { width: 100%; max-height: 70vh; border-radius: 12px; background: #000; display: block; margin-bottom: 4px; }
+.pc-season { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: rgba(255,255,255,.2); }
+.target-line { margin-top: 2px; color: var(--accent2); font-weight: 600; }

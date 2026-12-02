@@ -270,7 +270,7 @@ Her week: ${input.week.join("; ")}.
 Recent throwing: ${input.recentThrowing.join("; ") || "none logged"}.
 They have a Pocket Radar (Smart Coach) for exit velo and throw velo — include at least one measured hitting or throwing drill when it fits.
 Rules: start with a dynamic warm-up and band arm care before any throwing; build throwing gradually (catch play before long toss);
-long toss only where there's room (field or big cage); keep swing counts honest (quality over volume); reinforce her hitting cues,
+long toss only where there's room (field or big cage); if her profile's arm.throwing is "ramping", keep throws easy-to-moderate with modest volume and skip max-velo throw tests; keep swing counts honest (quality over volume); reinforce her hitting cues,
 never change mechanics. Fit the time including short breaks. Use ONLY these drill ids (id | name | kind):
 ${input.drills}
 

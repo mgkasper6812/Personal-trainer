@@ -76,6 +76,12 @@ export type AthleteProfile = {
   tone: "direct" | "hype";
   proactive: "off" | "important" | "daily";
   notes: string;
+  // Set up in chat (setup code) — all optional
+  targetLevel?: "open" | "D1" | "D2" | "D3";
+  recruiting?: { heightIn?: number | null; gpa?: number | null; testScores?: string; hsTeam?: string; hsNumber?: string; travelTeam?: string; travelNumber?: string };
+  seasons?: { name: string; start: string; end: string }[]; // YYYY-MM-DD; anything outside = off-season
+  arm?: { status: "good" | "sore_after" | "lingering"; throwing: "ramping" | "some" | "regular"; note?: string };
+  contacts?: { role: "trainer" | "hitting" | "travel" | "hs" | "other"; name: string; note?: string }[];
 };
 
 export type Profile = AdultProfile | AthleteProfile;

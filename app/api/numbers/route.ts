@@ -6,6 +6,7 @@ import { METRIC_BY_KEY, type MetricKey } from "@/lib/numbers";
 import { athleteProfile, getGoals, getShareToken, metricsFor, newShareToken, progressFor, revokeShare, saveGoals, upcomingEvents } from "@/lib/numbers-data";
 import { getSessions, practicePair } from "@/lib/practice-data";
 import { sessionTitle } from "@/lib/schedule";
+import { seasonPhase } from "@/lib/setup-code";
 
 async function who(req: Request) {
   const me = await requireUser();
@@ -32,7 +33,8 @@ export const GET = handle(async (req) => {
   const events = upcomingEvents(profile, today);
   return ok({
     self: me.id === athlete.id, viewerRole: me.role,
-    athlete: { id: athlete.id, name: athlete.name, position: profile?.position ?? "", gradYear: profile?.gradYear ?? null, bats: profile?.bats ?? null, throws: profile?.throws ?? null },
+    athlete: { id: athlete.id, name: athlete.name, position: profile?.position ?? "", secondary: profile?.secondary ?? [], gradYear: profile?.gradYear ?? null, bats: profile?.bats ?? null, throws: profile?.throws ?? null,
+      targetLevel: profile?.targetLevel ?? null, recruiting: profile?.recruiting ?? null, season: seasonPhase(profile, today) },
     metrics, progress, events, allEvents: profile?.events ?? [], recaps, share: await getShareToken(athlete.id),
   });
 });

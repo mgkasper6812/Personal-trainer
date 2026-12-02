@@ -118,7 +118,9 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
       {header}
       {err && <p className="error">{err}</p>}
       {!d && !err && <p className="muted"><span className="spinner" />Loading…</p>}
-      {d && <div className="card"><h2>{self ? "Let's set you up" : `${d.user.name} hasn't finished setup`}</h2>{self && <Link href="/onboarding">Start setup →</Link>}</div>}
+      {d && <div className="card"><h2>{self ? "Almost ready" : `${d.user.name} isn't set up yet`}</h2>
+        <p className="small muted">{d.me.role === "parent" ? "Setup is done in chat with Claude — paste the setup code it gives you." : "Dad is finishing your setup. Check back soon!"}</p>
+        {d.me.role === "parent" && <Link href="/me/setup">Apply a setup code →</Link>}</div>}
     </main>
   );
 

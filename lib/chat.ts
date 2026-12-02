@@ -15,6 +15,7 @@ import { cardioExerciseFor, cardioSet } from "./cardio";
 import { listUsers } from "./auth";
 import { getSchedule, getSessions, getTrainerPlan } from "./practice-data";
 import { getClips } from "./clips-data";
+import { seasonPhase } from "./setup-code";
 import { clipTitle } from "./clips";
 import { METRIC_TIPS } from "./metric-tips";
 import { blocksOn, BLOCK_LABEL, fmtRange, LOCATION_SHORT, sessionTitle } from "./schedule";
@@ -188,7 +189,13 @@ async function context(user: User, date: string) {
       const ss = sessions.filter((x) => x.date === d).map((x) => `practice with Dad ${x.start} at ${LOCATION_SHORT[x.location]}: ${sessionTitle(x)} [${x.status}]${x.plan ? ` drills: ${x.plan.exercises.map((e) => getExercise(e.exerciseId)?.name).join(", ")}` : " (no plan yet)"}`);
       return `${DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]} ${d}: ${[...bl, ...ss].join("; ") || "free"}`;
     });
-    const info = { week, trainerPlan: trainer ? `${trainer.title}: her trainer leads strength (his routines are marked as his; never change them). ${trainer.notes}` : "not linked yet" };
+    const ap = await getProfile(a.id);
+    const athleteP = ap?.kind === "athlete" ? ap : null;
+    const season = seasonPhase(athleteP, date);
+    const info = { week, season: `${season.phase}${season.next ? ` (next: ${season.next.name} starts ${season.next.start})` : ""}`,
+      arm: athleteP?.arm?.throwing === "ramping" ? "Ramping back up after a throwing shutdown: build throwing volume gradually over several weeks; no max-effort throws or radar throw tests until she's built up." : undefined,
+      coaches: athleteP?.contacts?.map((c) => `${c.name} (${c.role})`).join(", ") || undefined,
+      trainerPlan: trainer ? `${trainer.title}: her trainer leads strength (his routines are marked as his; never change them). ${trainer.notes}` : "not linked yet" };
     if (user.role === "athlete") ctx.myWeek = info; else ctx[`${a.name}Week`] = info;
     ctx.metricTips = Object.fromEntries(Object.entries(METRIC_TIPS).map(([k, t]) => [k, { test: t.test, train: t.train.map((x) => x.text) }]));
     ctx.pocketRadar = "The family has a Pocket Radar (Smart Coach) for exit velo and throw velo.";
