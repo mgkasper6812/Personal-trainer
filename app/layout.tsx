@@ -4,6 +4,7 @@ import SwRegister from "@/components/SwRegister";
 import { NavTracker } from "@/components/BackButton";
 import ExerciseRegistry from "@/components/ExerciseRegistry";
 import { loadCustomExercises } from "@/lib/custom-exercises";
+import { currentUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "Family Trainer",
@@ -21,8 +22,11 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Maicie's side of the app gets its own light, bright look.
+  let side: string | undefined;
+  try { side = (await currentUser())?.role === "athlete" ? "athlete" : undefined; } catch { side = undefined; }
   return (
-    <html lang="en">
+    <html lang="en" data-side={side}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />

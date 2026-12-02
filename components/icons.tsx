@@ -27,3 +27,4 @@ export const IconChat = (p: P) => svg(<path d="M4 5h16v11H9l-5 4z" />, p);
 export const IconImage = (p: P) => svg(<><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></>, p);
 export const IconCamera = (p: P) => svg(<><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>, p);
 export const IconScale = (p: P) => svg(<><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M9 9a4 4 0 0 1 6 0M12 9l1.5-2" /></>, p);
+export const IconCalendar = (p: P) => svg(<><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>, p);

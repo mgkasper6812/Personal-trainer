@@ -7,6 +7,8 @@ import { startWorkout } from "@/lib/workout-client";
 import { ExerciseListEditor, newTarget } from "./RoutineEditor";
 import { Sheet } from "./ScheduleEditor";
 import { Chips, Segmented, Stepper } from "./ui";
+import RecapForm from "./Recap";
+import { localDate } from "@/lib/client";
 
 const CATS = ["hitting", "fielding", "throwing", "speed", "mobility"] as const;
 const CAT_LABEL: Record<string, string> = { all: "All", hitting: "Hitting", fielding: "Fielding", throwing: "Throwing", speed: "Speed / running", mobility: "Warm-up", mine: "Our drills" };
@@ -162,6 +164,9 @@ export default function SessionEditor({ athleteId, initial, canStart, onClose, o
       </div>
       <textarea rows={2} style={{ marginTop: 12 }} placeholder="Notes for this session (what to watch for, cues)" value={s.notes} onChange={(e) => set({ notes: e.target.value })} />
 
+      {(s.status === "done" || s.date <= localDate()) && s.status !== "skipped" && (
+        <RecapForm athleteId={athleteId} session={s} mine={canStart} onSaved={(x) => { setS((cur) => ({ ...cur, status: x.status, recap: x.recap })); onChanged(); }} />
+      )}
       {err && <p className="error">{err}</p>}
       <button className="primary wide" style={{ marginTop: 12 }} disabled={!!busy || !dirty} onClick={() => save()}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
       {canStart && plan && plan.exercises.length > 0 && s.status !== "done" && <button className="wide" style={{ marginTop: 8 }} onClick={start}>Start this practice</button>}

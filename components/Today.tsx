@@ -19,6 +19,7 @@ import { rxParts } from "@/lib/rx";
 import TonightCard from "./TonightCard";
 import { fmtTime, LOCATION_SHORT, sessionTitle, type Block, type Session } from "@/lib/schedule";
 import { blockText } from "./ScheduleEditor";
+import { PlayerCard, usePlayerCard } from "./Numbers";
 import { Chips, Field, Scale, Segmented, Stepper } from "./ui";
 
 type TodayRes = {
@@ -77,6 +78,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   const adult = d?.profileKind === "adult";
   const review = useReview(date, !!d?.hasProgram && self && isToday);
   const food = useFoodView(date, viewUser, !!d && adult);
+  const card = usePlayerCard(viewUser, !!d && d.profileKind === "athlete");
   useEffect(() => {
     if (!d || !self || !isToday) { setCoach(null); return; }
     api<{ latest: ChatLine | null }>("/api/chat?latest=1").then((x) => setCoach(x.latest && x.latest.kind !== "review" && new Date(x.latest.at).toDateString() === new Date().toDateString() ? x.latest : null), () => {});
@@ -182,6 +184,10 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
       {header}
       {err && <p className="error">{err}</p>}
 
+      {card && <Link href={viewUser ? `/numbers?user=${viewUser}` : "/numbers"} className="player-link" aria-label="Open numbers"><PlayerCard d={card} compact /></Link>}
+      {!adult && self && d.practice.filter((p) => p.status === "done" && !p.recap?.rating).slice(0, 1).map((p) => (
+        <Link key={p.id} href={`/week?session=${p.id}`} className="recap-prompt"><span style={{ flex: 1 }}><b>How did practice go?</b><br /><span className="small muted">Rate it and tap what clicked — takes 10 seconds.</span></span><IconChevron size={16} /></Link>
+      ))}
       <div className="status-strip">
         {self && isToday && <ReviewChip r={review} onOpen={() => setReportOpen(true)} />}
         {adult && food[0] && (

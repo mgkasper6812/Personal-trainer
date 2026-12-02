@@ -14,6 +14,7 @@ import { saveWorkout } from "./workout-save";
 import { cardioExerciseFor, cardioSet } from "./cardio";
 import { listUsers } from "./auth";
 import { getSchedule, getSessions, getTrainerPlan } from "./practice-data";
+import { METRIC_TIPS } from "./metric-tips";
 import { blocksOn, BLOCK_LABEL, fmtRange, LOCATION_SHORT, sessionTitle } from "./schedule";
 
 type Msg = Anthropic.Beta.BetaMessageParam;
@@ -187,6 +188,8 @@ async function context(user: User, date: string) {
     });
     const info = { week, trainerPlan: trainer ? `${trainer.title}: her trainer leads strength (his routines are marked as his; never change them). ${trainer.notes}` : "not linked yet" };
     if (user.role === "athlete") ctx.myWeek = info; else ctx[`${a.name}Week`] = info;
+    ctx.metricTips = Object.fromEntries(Object.entries(METRIC_TIPS).map(([k, t]) => [k, { test: t.test, train: t.train.map((x) => x.text) }]));
+    ctx.pocketRadar = "The family has a Pocket Radar (Smart Coach) for exit velo and throw velo.";
   }
   if (user.role === "parent") {
     const monday = mondayOf(date);

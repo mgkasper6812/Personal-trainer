@@ -17,6 +17,7 @@ const Target = z.object({
   restSec: z.number(),
   superset: z.string().nullable().describe("Same letter = superset (e.g. 'A'); null if none"),
   notes: z.string().nullable().describe("One short coaching note or cue"),
+  radar: z.enum(["ev", "throw"]).nullable().optional().describe("Measured with the Pocket Radar: exit velo or throw velo"),
 });
 
 export const Program = z.object({
@@ -281,4 +282,10 @@ export const PracticePlanWire = z.object({
   purpose: z.string().describe("One line: what this session builds"),
   estMinutes: z.number(),
   exercises: z.array(TargetWire),
+});
+
+// Speeds read from a Pocket Radar app screenshot.
+export const RadarRead = z.object({
+  found: z.boolean().describe("False if the image doesn't show radar speed readings"),
+  readings: z.array(z.number()).describe("Every speed reading shown, in mph, in the order listed (convert km/h)"),
 });

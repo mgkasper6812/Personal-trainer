@@ -80,6 +80,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
         </div>
       </header>
       {err && <p className="error">{err}</p>}
+      {!dad && <Link href="/routines" className="week-link">My routines &amp; training plan <span>›</span></Link>}
 
       {!d.hasSchedule && (
         <section className="card setup-card">

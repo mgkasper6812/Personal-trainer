@@ -89,6 +89,12 @@ export function ExerciseListEditor({ exercises, onChange }: { exercises: Routine
                   <option value="">None</option>{["A", "B", "C"].map((x) => <option key={x}>{x}</option>)}
                 </select></label>
             </div>
+            {(ex.kind === "swings" || ex.kind === "throws") && (
+              <label className="small radar-pick">Pocket Radar
+                <select value={e.radar ?? ""} onChange={(ev) => setEx(i, { radar: (ev.target.value || null) as RoutineExercise["radar"] })}>
+                  <option value="">Not measured</option><option value="ev">Measure exit velo</option><option value="throw">Measure throw velo</option>
+                </select></label>
+            )}
             <input aria-label="Note" placeholder="Cue or note (optional)" style={{ marginTop: 8 }} value={e.notes ?? ""} onChange={(ev) => setEx(i, { notes: ev.target.value || null })} />
           </div>
         );

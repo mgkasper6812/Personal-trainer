@@ -16,6 +16,8 @@ import {
 import ExercisePicker from "./ExercisePicker";
 import { ExerciseSheet } from "./ExerciseInfo";
 import { NumberInput } from "./ui";
+import RadarImport from "./RadarImport";
+import { applyReadings, RADAR_LABEL, radarFor, radarNote } from "@/lib/radar";
 
 const NEXT_TYPE: Record<SetType, SetType> = { normal: "warmup", warmup: "drop", drop: "failure", failure: "normal" };
 const TYPE_LABEL: Record<SetType, string> = { warmup: "W", drop: "D", failure: "F", normal: "" };
@@ -41,6 +43,7 @@ export default function Logger() {
   const [picker, setPicker] = useState<null | { mode: "add" } | { mode: "swap"; index: number }>(null);
   const [menu, setMenu] = useState<number | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [radar, setRadar] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   const rang = useRef<number | null>(null);
@@ -217,7 +220,11 @@ export default function Logger() {
         onMove={(d) => move(ei, d)} onSwap={() => setPicker({ mode: "swap", index: ei })}
         onRemove={() => update((x) => ({ ...x, exercises: x.exercises.filter((_, i) => i !== ei) }))}
         onInfo={() => setInfo(ex.exerciseId)}
+        onRadar={() => setRadar(ei)}
       />)}
+      {radar !== null && w.exercises[radar] && <RadarImport kind={w.exercises[radar].target?.radar ?? radarFor(w.exercises[radar].exerciseId) ?? (getExercise(w.exercises[radar].exerciseId)?.kind === "throws" ? "throw" : "ev")}
+        onClose={() => setRadar(null)} onDone={(r, kind) => update((x) => ({ ...x, exercises: x.exercises.map((e, i) => i === radar
+          ? { ...e, sets: applyReadings(e.sets, kind, r), notes: [e.notes, radarNote(kind, r)].filter(Boolean).join(" · ") } : e) }))} />}
       {info && <ExerciseSheet id={info} onClose={() => setInfo(null)} />}
 
       <button className="wide" onClick={() => setPicker({ mode: "add" })}>+ Add exercise</button>
@@ -257,6 +264,7 @@ function ExerciseCard(props: {
   onAddSet: (ei: number) => void; onRemoveSet: (ei: number, si: number) => void; onNotes: (v: string) => void;
   onRest: (v: number) => void; onSuperset: (v: string | null) => void; onMove: (d: -1 | 1) => void; onSwap: () => void; onRemove: () => void;
   onInfo: () => void;
+  onRadar: () => void;
 }) {
   const { ex, ei, stats } = props;
   const e = getExercise(ex.exerciseId)!;
@@ -296,6 +304,11 @@ function ExerciseCard(props: {
         </div>
       )}
       {ex.hint && <p className="small hint">{ex.hint}</p>}
+      {(e.kind === "swings" || e.kind === "throws") && (
+        <button className={`radar-btn ${ex.target?.radar ? "on" : ""}`} onClick={() => props.onRadar()}>
+          Pocket Radar{ex.target?.radar ? ` · ${RADAR_LABEL[ex.target.radar]}` : ""} — add readings
+        </button>
+      )}
       <p className="small muted cue">{ex.target?.notes || e.cue}</p>
       <input className="note-input" placeholder="Add a note" value={ex.notes} onChange={(ev) => props.onNotes(ev.target.value)} />
       <table className="sets">

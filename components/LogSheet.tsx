@@ -4,9 +4,10 @@ import { api, localDate } from "@/lib/client";
 import type { Meal } from "@/lib/data";
 import { loadActive, startToday } from "@/lib/workout-client";
 import FoodLogger from "./FoodLogger";
-import { IconCamera, IconChat, IconCheck, IconClose, IconImage, IconPlay, IconScale, IconTrain } from "./icons";
+import { IconCamera, IconChat, IconCheck, IconClose, IconImage, IconPlay, IconScale, IconTrain, IconTrophy, IconCalendar } from "./icons";
 import ScreenshotImport, { toDataUrl } from "./ScreenshotImport";
 import { NumberInput } from "./ui";
+import RadarImport from "./RadarImport";
 
 type View = "menu" | "food" | "weight" | "import";
 export const openLog = (view: View = "menu", meal?: Meal) => window.dispatchEvent(new CustomEvent("open-log", { detail: { view, meal } }));
@@ -31,6 +32,9 @@ export default function LogSheet({ role }: { role: "parent" | "athlete" }) {
     window.addEventListener("open-log", h);
     return () => window.removeEventListener("open-log", h);
   }, []);
+  const [radar, setRadar] = useState(false);
+  if (radar) return <RadarImport title="Pocket Radar session" action="Save session" onClose={() => setRadar(false)}
+    onDone={async (readings, kind) => { await api("/api/radar", { body: { action: "save", kind, readings, date: localDate() } }); window.location.reload(); }} />;
   if (!open) return null;
   const close = () => setOpen(false);
   const finish = (msg: string) => { setDone(msg); setView("menu"); setTimeout(close, 1200); };
@@ -57,6 +61,8 @@ export default function LogSheet({ role }: { role: "parent" | "athlete" }) {
             {adult && <button className="log-tile big" onClick={() => setView("food")}><IconCamera size={26} /><b>Food</b><span>Photo, label or type it</span></button>}
             <button className="log-tile" onClick={() => { close(); startToday(); }}>{active ? <IconPlay size={24} /> : <IconTrain size={24} />}<b>{active ? "Resume workout" : "Workout"}</b><span>{active ?? "Start today's"}</span></button>
             {adult && <button className="log-tile" onClick={() => setView("weight")}><IconScale size={24} /><b>Weight</b><span>Morning weigh-in</span></button>}
+            {!adult && <button className="log-tile" onClick={() => { close(); setRadar(true); }}><IconTrophy size={24} /><b>Pocket Radar</b><span>Exit velo or throw velo readings</span></button>}
+            {!adult && <button className="log-tile" onClick={() => go("/week")}><IconCalendar size={24} /><b>Practice</b><span>Today&apos;s plan &amp; recap</span></button>}
             <button className="log-tile" onClick={() => go("/today?checkin=1")}><IconCheck size={24} /><b>Check in</b><span>30 seconds</span></button>
             <button className="log-tile" onClick={() => setView("import")}><IconImage size={24} /><b>Workout screenshot</b><span>Apple Fitness, Strava</span></button>
             <button className="log-tile" onClick={() => go(`/coach?draft=${encodeURIComponent("Log my workout: ")}`)}><IconChat size={24} /><b>Tell the coach</b><span>&ldquo;Walked 30 min&rdquo; or squats 3×8 @ 185</span></button>

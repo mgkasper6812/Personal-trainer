@@ -1,0 +1,249 @@
+"use client";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import BackButton from "./BackButton";
+import { api, localDate } from "@/lib/client";
+import { BENCH_NOTE, fmtNum, levelPos, levelStatus, type MetricView } from "@/lib/numbers";
+import type { Badge, Progress } from "@/lib/numbers-data";
+import { LineChart, NumberInput } from "./ui";
+import RadarImport from "./RadarImport";
+import { METRIC_TIPS } from "@/lib/metric-tips";
+import { getExercise } from "@/lib/exercises";
+
+export type NumbersRes = {
+  self: boolean; viewerRole: "parent" | "athlete";
+  athlete: { id: string; name: string; position: string; gradYear: number | null; bats: string | null; throws: string | null };
+  metrics: MetricView[]; progress: Progress; events: { name: string; date: string }[]; allEvents: { name: string; date: string }[];
+  recaps: { id: string; date: string; title: string; rating: number | null; clicked: string[]; note: string; dadNote: string }[];
+  share: string | null;
+};
+const FEEL = ["Rough", "Meh", "Solid", "Good", "Great"];
+const short = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const daysTo = (d: string) => Math.round((Date.parse(`${d}T12:00:00`) - Date.parse(`${localDate()}T12:00:00`)) / 86400000);
+const val = (m: MetricView, v: number | null) => (v == null ? "–" : `${fmtNum(v, m.decimals)}${m.unit === "s" ? "s" : m.unit === "in" ? "″" : ""}`);
+
+function Change({ m }: { m: MetricView }) {
+  if (m.change == null || m.change === 0) return null;
+  const good = m.lower ? m.change < 0 : m.change > 0;
+  return <span className={`chg ${good ? "up" : "down"}`}>{good ? "▲" : "▼"} {fmtNum(Math.abs(m.change), m.decimals)}</span>;
+}
+
+/** Her player card: who she is, the next event, streak, and headline numbers. */
+export function PlayerCard({ d, compact }: { d: NumbersRes; compact?: boolean }) {
+  const a = d.athlete;
+  const next = d.events[0];
+  const head = d.metrics.filter((m) => ["batSpeed", "teeEV", "homeToFirst", "throwVelo"].includes(m.key)).filter((m) => m.best != null || !compact).slice(0, 4);
+  const bt = [a.bats && `B ${a.bats}`, a.throws && `T ${a.throws}`].filter(Boolean).join(" / ");
+  return (
+    <section className="player-card">
+      <div className="pc-top">
+        <div>
+          <div className="pc-name">{a.name}</div>
+          <div className="pc-meta">{[a.position, a.gradYear && `Class of ${a.gradYear}`, bt].filter(Boolean).join(" · ")}</div>
+        </div>
+        {d.progress.streak > 0 && <div className="pc-streak"><b>{d.progress.streak}</b><span>week{d.progress.streak === 1 ? "" : "s"}<br />streak</span></div>}
+      </div>
+      {next && (
+        <div className="pc-count"><b>{daysTo(next.date) === 0 ? "Today" : `${daysTo(next.date)} day${daysTo(next.date) === 1 ? "" : "s"}`}</b> to {next.name} · {short(next.date)}</div>
+      )}
+      {head.length > 0 ? (
+        <div className="pc-stats">
+          {head.map((m) => (
+            <div key={m.key} className="pc-stat">
+              <b>{fmtNum(m.best, m.decimals)}</b><span>{m.short} <i>{m.unit === "in" ? "in" : m.unit}</i></span><Change m={m} />
+            </div>
+          ))}
+        </div>
+      ) : <p className="pc-empty">Log bat speed, exit velo or sprint times and they show up here.</p>}
+      <div className="pc-week">This week: <b>{d.progress.thisWeek}</b> of {d.progress.weekGoal} training days</div>
+    </section>
+  );
+}
+
+export function usePlayerCard(user: string | null, enabled: boolean) {
+  const [d, setD] = useState<NumbersRes | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    api<NumbersRes>(`/api/numbers?today=${localDate()}${user ? `&user=${user}` : ""}`).then(setD, () => {});
+  }, [user, enabled]);
+  return d;
+}
+
+function MetricCard({ m, canEdit, onGoal }: { m: MetricView; canEdit: boolean; onGoal: (v: number | null) => void }) {
+  const [edit, setEdit] = useState(false);
+  const [g, setG] = useState<number | null>(m.goal);
+  const st = levelStatus(m, m.best);
+  const goalLeft = m.goal != null && m.best != null ? Math.round((m.lower ? m.best - m.goal : m.goal - m.best) * 100) / 100 : null;
+  return (
+    <section className="card metric">
+      <div className="row between" style={{ alignItems: "baseline" }}>
+        <span className="eyebrow">{m.label}</span>
+        {m.bestDate ? <span className="small muted">Best {short(m.bestDate)}</span> : m.baseline != null ? <span className="small muted">From setup</span> : null}
+      </div>
+      <div className="row" style={{ gap: 10, alignItems: "baseline", margin: "2px 0 6px" }}>
+        <b className="display big-num">{fmtNum(m.best, m.decimals)}</b><span className="muted">{m.unit}</span><Change m={m} />
+      </div>
+      {m.levels && (
+        <div className="levels">
+          <div className="lv-bar">
+            {m.levels.map((l) => <span key={l.label} className={`lv ${st?.reached?.label === l.label ? "hit" : ""}`}>{l.label}</span>)}
+            {m.best != null && <i className="lv-dot" style={{ left: `${levelPos(m, m.best) * 100}%` }} />}
+          </div>
+          <div className="small muted lv-ranges">{m.levels.map((l) => `${l.label} ${fmtNum(l.lo, m.decimals)}${l.hi != null ? `–${fmtNum(l.hi, m.decimals)}` : "+"}`).join(" · ")}</div>
+          {m.best != null && st && <div className="small" style={{ marginTop: 4 }}>
+            {st.reached ? <>In the <b>{st.reached.label}</b> range. </> : null}
+            {st.next ? <>{fmtNum(st.gap, m.decimals)} {m.unit} to {st.next.label}.</> : <>Top of the chart.</>}
+          </div>}
+        </div>
+      )}
+      <div className="goal-row">
+        {edit ? (
+          <div className="row" style={{ gap: 8, flexWrap: "nowrap", width: "100%" }}>
+            <NumberInput aria-label={`${m.label} goal`} value={g} decimals={m.decimals} onChange={setG} placeholder={`Goal (${m.unit})`} />
+            <button className="primary" onClick={() => { onGoal(g); setEdit(false); }}>Save</button>
+            {m.goal != null && <button onClick={() => { onGoal(null); setG(null); setEdit(false); }}>Clear</button>}
+          </div>
+        ) : (<>
+          <span className="small">{m.goal != null ? <>Goal <b>{val(m, m.goal)}</b>{goalLeft != null ? (goalLeft <= 0 ? " · reached ✓" : ` · ${fmtNum(goalLeft, m.decimals)} to go`) : ""}</> : <span className="muted">No goal yet</span>}</span>
+          {canEdit && <button className="link small" onClick={() => setEdit(true)}>{m.goal != null ? "Change" : "Set a goal"}</button>}
+        </>)}
+      </div>
+      {m.points.length >= 2 && <LineChart points={m.points.map((p) => ({ x: p.date, y: p.v }))} unit={m.unit} lowerIsBetter={m.lower} />}
+      {m.best == null && <p className="small muted" style={{ margin: "4px 0 0" }}>Not logged yet — record it in a workout, on Test Day, or as a Pocket Radar session.</p>}
+      <Tips k={m.key} />
+    </section>
+  );
+}
+
+function Tips({ k }: { k: MetricView["key"] }) {
+  const t = METRIC_TIPS[k];
+  if (!t) return null;
+  return (
+    <details className="tips">
+      <summary>How to improve</summary>
+      <div className="tips-h">In the test</div>
+      <ul>{t.test.map((x) => <li key={x}>{x}</li>)}</ul>
+      <div className="tips-h">Train it</div>
+      <ul>{t.train.map((x) => (
+        <li key={x.text}>{x.text}
+          <div className="tips-ex">{x.ids.map((id) => getExercise(id)).filter(Boolean).map((e) => <span key={e!.id} className="chip">{e!.name}</span>)}</div>
+        </li>
+      ))}</ul>
+      {t.caution && <p className="small warn" style={{ margin: "6px 0" }}>{t.caution}</p>}
+      <div className="tips-src small muted">Sources: {t.sources.map((x, i) => <span key={x.url}>{i ? " · " : ""}<a href={x.url} target="_blank" rel="noreferrer">{x.label}</a></span>)}</div>
+    </details>
+  );
+}
+
+function Badges({ list }: { list: Badge[] }) {
+  const earned = list.filter((b) => b.earned);
+  return (
+    <section className="card">
+      <div className="row between"><span className="eyebrow">Badges</span><span className="small muted">{earned.length}/{list.length}</span></div>
+      <div className="badges">
+        {list.map((b) => (
+          <div key={b.id} className={`badge ${b.earned ? "on" : ""}`} title={b.detail}>
+            <span className="badge-icon">{b.earned ? "★" : "☆"}</span><b>{b.label}</b><span>{b.detail}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Events({ d, onSave }: { d: NumbersRes; onSave: (e: { name: string; date: string }[]) => void }) {
+  const [name, setName] = useState("");
+  const [date, setDate] = useState("");
+  const today = localDate();
+  return (
+    <section className="card">
+      <span className="eyebrow">Tournaments & showcases</span>
+      {!d.events.length && <p className="small muted">Add the next tournament or showcase to start a countdown.</p>}
+      {d.events.map((e) => (
+        <div key={e.name + e.date} className="ev-row">
+          <b className="ev-days">{daysTo(e.date)}<span>days</span></b>
+          <span style={{ flex: 1 }}><b>{e.name}</b><span className="small muted" style={{ display: "block" }}>{new Date(`${e.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span></span>
+          <button className="link small" aria-label={`Remove ${e.name}`} onClick={() => onSave(d.allEvents.filter((x) => !(x.name === e.name && x.date === e.date)))}>✕</button>
+        </div>
+      ))}
+      <div className="row" style={{ gap: 6, flexWrap: "nowrap", marginTop: 10 }}>
+        <input placeholder="Event name" value={name} onChange={(e) => setName(e.target.value)} style={{ flex: 1.4 }} />
+        <input type="date" aria-label="Event date" min={today} value={date} onChange={(e) => setDate(e.target.value)} style={{ flex: 1 }} />
+        <button className="primary" disabled={!name.trim() || !date} onClick={() => { onSave([...d.allEvents, { name, date }]); setName(""); setDate(""); }}>Add</button>
+      </div>
+    </section>
+  );
+}
+
+export function recruitingText(d: NumbersRes) {
+  const a = d.athlete;
+  const lines = d.metrics.filter((m) => m.best != null).map((m) => `${m.label}: ${val(m, m.best)}${m.unit === "mph" ? " mph" : ""}${m.bestDate ? ` (${short(m.bestDate)})` : ""}`);
+  return [`${a.name}${a.gradYear ? ` — Class of ${a.gradYear}` : ""}${a.position ? ` · ${a.position}` : ""}${a.bats ? ` · Bats ${a.bats}/Throws ${a.throws}` : ""}`, ...lines].join("\n");
+}
+
+function Recruiting({ d, onShare }: { d: NumbersRes; onShare: (on: boolean) => void }) {
+  const [copied, setCopied] = useState("");
+  const link = d.share ? `${typeof window !== "undefined" ? window.location.origin : ""}/n/${d.share}` : null;
+  const copy = async (t: string, what: string) => { try { await navigator.clipboard.writeText(t); setCopied(what); setTimeout(() => setCopied(""), 2000); } catch { setCopied("error"); } };
+  return (
+    <section className="card">
+      <span className="eyebrow">For recruiting emails</span>
+      <pre className="recruit-text">{recruitingText(d)}</pre>
+      <button className="wide" onClick={() => copy(recruitingText(d), "text")}>{copied === "text" ? "Copied ✓" : "Copy numbers"}</button>
+      <div style={{ height: 10 }} />
+      {link ? (<>
+        <p className="small muted" style={{ margin: "0 0 6px" }}>Anyone with this link sees her numbers card (name, class, position, numbers — nothing else).</p>
+        <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
+          <button style={{ flex: 1 }} onClick={() => copy(link, "link")}>{copied === "link" ? "Link copied ✓" : "Copy share link"}</button>
+          <button className="link danger-text" onClick={() => onShare(false)}>Turn off</button>
+        </div>
+      </>) : <button className="link" onClick={() => onShare(true)}>Make a share link for coaches</button>}
+    </section>
+  );
+}
+
+export default function Numbers({ viewUser }: { viewUser: string | null }) {
+  const [d, setD] = useState<NumbersRes | null>(null);
+  const [err, setErr] = useState("");
+  const [radar, setRadar] = useState(false);
+  const q = viewUser ? `?user=${viewUser}` : "";
+  const load = useCallback(() => api<NumbersRes>(`/api/numbers?today=${localDate()}${viewUser ? `&user=${viewUser}` : ""}`).then(setD, (e) => setErr(e.message)), [viewUser]);
+  useEffect(() => { load(); }, [load]);
+  const post = async (b: Record<string, unknown>) => { try { await api(`/api/numbers${q}`, { body: b }); load(); } catch (e) { setErr((e as Error).message); } };
+  if (!d) return <main>{err ? <p className="error">{err}</p> : <p className="muted"><span className="spinner" />Loading…</p>}</main>;
+  const withData = d.metrics.filter((m) => m.best != null);
+  const empty = d.metrics.filter((m) => m.best == null);
+  return (
+    <main>
+      {!d.self && <BackButton fallback="/family" />}
+      <div className="row between" style={{ marginBottom: 12 }}>
+        <h1 style={{ margin: 0 }}>{d.self ? "Numbers" : `${d.athlete.name}'s numbers`}</h1>
+        <Link href={`/progress${q}`} className="small">Workouts & records ›</Link>
+      </div>
+      <PlayerCard d={d} />
+      {err && <p className="error">{err}</p>}
+      <div className="section-label row between"><span>{d.self ? "My numbers" : "Numbers"}</span>
+        <button className="link small" onClick={() => setRadar(true)}>+ Pocket Radar session</button></div>
+      {radar && <RadarImport title="Pocket Radar session" action="Save session" onClose={() => setRadar(false)}
+        onDone={async (readings, kind) => { await api("/api/radar", { body: { action: "save", kind, readings, date: localDate(), ...(viewUser ? { user: viewUser } : {}) } }); load(); }} />}
+      {[...withData, ...empty].map((m) => <MetricCard key={m.key} m={m} canEdit onGoal={(v) => post({ action: "goal", key: m.key, value: v })} />)}
+      <p className="small muted">{BENCH_NOTE}</p>
+      <Events d={d} onSave={(events) => post({ action: "events", events })} />
+      <Badges list={d.progress.badges} />
+      {d.recaps.length > 0 && (
+        <section className="card">
+          <span className="eyebrow">Practice log</span>
+          {d.recaps.map((r) => (
+            <div key={r.id} className="recap-row">
+              <div className="row between"><b>{r.title}</b><span className="small muted">{short(r.date)}{r.rating ? ` · ${FEEL[r.rating - 1]}` : ""}</span></div>
+              {r.clicked.length > 0 && <div className="small">Clicked: {r.clicked.join(", ")}</div>}
+              {r.note && <div className="small">“{r.note}”</div>}
+              {r.dadNote && <div className="small muted">Dad: {r.dadNote}</div>}
+            </div>
+          ))}
+        </section>
+      )}
+      <Recruiting d={d} onShare={(on) => post({ action: "share", on })} />
+    </main>
+  );
+}

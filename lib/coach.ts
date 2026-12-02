@@ -3,7 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 import { db } from "./db";
 import { EXERCISE_BY_ID, libraryForPrompt } from "./exercises";
-import { ExerciseGuide, FoodEstimate, PracticePlanWire, Program, ProgramWire, ShiftRead, TrainerSheet, ProteinEstimate, RecipeBatch, ScreenshotWorkout, programFromWire } from "./schemas";
+import { ExerciseGuide, FoodEstimate, PracticePlanWire, RadarRead, Program, ProgramWire, ShiftRead, TrainerSheet, ProteinEstimate, RecipeBatch, ScreenshotWorkout, programFromWire } from "./schemas";
 import { GUIDE_SYSTEM, RECIPE_SYSTEM, coachSystem, programRequest, recipeRequest } from "./prompts";
 import * as mock from "./mock";
 import type { HealthBio, Profile, Role } from "./types";
@@ -268,6 +268,7 @@ export async function draftPracticePlan(input: { profile: Profile | null; minute
 Location: ${input.location} (equipment there: ${input.equipment}). Focus: ${input.focus.join(", ") || "your call — balance hitting, fielding and throwing for the week"}.
 Her week: ${input.week.join("; ")}.
 Recent throwing: ${input.recentThrowing.join("; ") || "none logged"}.
+They have a Pocket Radar (Smart Coach) for exit velo and throw velo — include at least one measured hitting or throwing drill when it fits.
 Rules: start with a dynamic warm-up and band arm care before any throwing; build throwing gradually (catch play before long toss);
 long toss only where there's room (field or big cage); keep swing counts honest (quality over volume); reinforce her hitting cues,
 never change mechanics. Fit the time including short breaks. Use ONLY these drill ids (id | name | kind):
@@ -281,4 +282,14 @@ Profile: ${JSON.stringify(input.profile)}` }],
     exercises: programFromWire({ title: "", summary: "", blockWeeks: 1, emphasis: [], weeks: [], routines: [{ key: "p", name: "", purpose: "", estMinutes: 0, exercises: data.exercises }],
       schedule: [], dailyHabits: [], nutrition: null, fueling: "", rules: [] }).routines[0].exercises.filter((e) => EXERCISE_BY_ID.has(e.exerciseId)),
   };
+}
+
+/** Read speeds from a Pocket Radar app screenshot. */
+export async function readRadar(images: ImgIn[]): Promise<{ found: boolean; readings: number[] }> {
+  if (mockMode()) return { found: true, readings: [58.4, 61.2, 60.1, 63.5, 62.0, 59.8] };
+  return (await ask(RadarRead, {
+    system: "You read speed readings from Pocket Radar (Smart Coach Radar) app screenshots: session lists, history screens or video overlays. Report each listed speed in mph exactly as shown.",
+    messages: [{ role: "user", content: [...imgBlocks(images), { type: "text", text: "List every speed reading shown." }] }],
+    effort: "low", model: FAST_MODEL, maxTokens: 3000,
+  })).data;
 }

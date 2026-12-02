@@ -86,7 +86,11 @@ export type Session = {
   planBy: "dad" | "coach" | null;
   notes: string;
   status: "planned" | "done" | "skipped";
+  recap?: Recap;
 };
+/** After a session: how it felt and what clicked (Maicie), plus one note from Dad. */
+export type Recap = { rating: number | null; clicked: string[]; note: string; dadNote: string; at: string };
+export const RECAP_TAGS = ["Timing", "Barrel on the ball", "Staying through it", "Footwork", "First step", "Glove work", "Arm felt good", "Confidence"];
 
 export type Suggestion = { date: string; start: string; end: string; location: Location; score: number; reasons: string[] };
 

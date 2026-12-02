@@ -8,9 +8,10 @@ import { bad, body, handle, ok } from "@/lib/http";
 import { getPracticeSettings, getSchedule, getSessions, getTrainerPlan, practicePair, savePracticeSettings, saveSessions } from "@/lib/practice-data";
 import {
   blocksOn, BLOCK_LABEL, DAY_SHORT, DEFAULT_PRACTICE, DOW, fmtRange, fromMin, isTime, LOCATION_LABEL, LOCATIONS, sessionTitle, suggestSlots, sunsetMin,
-  type Location, type PracticeSettings, type Session,
+  type Location, type PracticeSettings, type Recap, type Session,
 } from "@/lib/schedule";
 import type { Routine } from "@/lib/schemas";
+import { radarFor } from "@/lib/radar";
 
 export const maxDuration = 120;
 
@@ -86,7 +87,7 @@ export const POST = handle(async (req) => {
   if (c.err) return c.err;
   const { athlete } = c;
   const b = await body<{ action: string; id: string; date: string; start: string; minutes: number; location: Location; focus: string[]; plan: Routine | null;
-    notes: string; status: Session["status"]; settings: Partial<PracticeSettings>; drill: { name: string; kind: string; category: string; cue: string; equipment: string[] }; today: string }>(req);
+    notes: string; status: Session["status"]; recap: Partial<Recap>; settings: Partial<PracticeSettings>; drill: { name: string; kind: string; category: string; cue: string; equipment: string[] }; today: string }>(req);
 
   if (b.action === "settings") {
     const cur = await getPracticeSettings(athlete.id);
@@ -154,7 +155,10 @@ export const POST = handle(async (req) => {
     const drills = EXERCISES.filter((e) => e.tags.some((t) => SKILL_TAGS.includes(t)) || ["dynamic_warmup", "band_arm_care"].includes(e.id))
       .map((e) => `${e.id} | ${e.name} | ${e.kind}`).join("\n");
     const plan = await draftPracticePlan({ profile, minutes: s.minutes, location: LOCATION_LABEL[s.location], equipment: EQUIPMENT[s.location], focus, week, recentThrowing, drills });
-    s = { ...s, focus, plan: cleanPlan(plan), planBy: "coach" };
+    const drafted = cleanPlan(plan);
+    // They have a Pocket Radar Coach: measure exit velo and throw velo on the drills that suit it.
+    if (drafted) drafted.exercises = drafted.exercises.map((e) => ({ ...e, radar: radarFor(e.exerciseId) }));
+    s = { ...s, focus, plan: drafted, planBy: "coach" };
   }
 
   if (b.action === "update") {
@@ -168,6 +172,19 @@ export const POST = handle(async (req) => {
       ...(typeof b.notes === "string" ? { notes: b.notes.slice(0, 500) } : {}),
       ...(b.status && ["planned", "done", "skipped"].includes(b.status) ? { status: b.status } : {}),
     };
+    // Recap: Maicie rates it and taps what clicked; Dad adds one note. Saving a recap marks the session done.
+    if (b.recap && typeof b.recap === "object") {
+      const prev: Recap = s.recap ?? { rating: null, clicked: [], note: "", dadNote: "", at: "" };
+      const r = b.recap;
+      const mine = c.me.id === athlete.id;
+      s = { ...s, status: s.status === "skipped" ? "skipped" : "done", recap: {
+        rating: mine && r.rating !== undefined ? (Number(r.rating) >= 1 && Number(r.rating) <= 5 ? Math.round(Number(r.rating)) : null) : prev.rating,
+        clicked: mine && Array.isArray(r.clicked) ? r.clicked.map((x) => String(x).slice(0, 40)).slice(0, 8) : prev.clicked,
+        note: mine && typeof r.note === "string" ? r.note.slice(0, 300) : prev.note,
+        dadNote: !mine && typeof r.dadNote === "string" ? r.dadNote.slice(0, 300) : prev.dadNote,
+        at: new Date().toISOString(),
+      } };
+    }
   }
   list[i] = s;
   await saveSessions(athlete.id, monday, list);
