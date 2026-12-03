@@ -69,7 +69,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get("checkin") === "1" && !viewUser) { setSheet(true); window.history.replaceState(null, "", "/today"); }
-    try { setCiSkip(sessionStorage.getItem(`ft-ci-skip-${localDate()}`) === "1"); } catch {}
+    try { setCiSkip(sessionStorage.getItem(`ft-ci-skip-${document.documentElement.dataset.uid ?? ""}-${localDate()}`) === "1"); } catch {}
   }, [viewUser]);
 
   const isToday = date === localDate();
@@ -227,7 +227,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
           <h2 className="hero-title">Check in</h2>
           <p className="small muted" style={{ margin: "0 0 14px" }}>30 seconds — sleep, energy, soreness. It sets today&apos;s {hasWorkout ? `${d.routine!.name} ` : "plan "}to how you actually feel.</p>
           <button className="primary big wide" onClick={() => setSheet(true)}>Check in</button>
-          <button className="link small" style={{ display: "block", margin: "10px auto 0" }} onClick={() => { setCiSkip(true); try { sessionStorage.setItem(`ft-ci-skip-${date}`, "1"); } catch {} }}>Skip for now</button>
+          <button className="link small" style={{ display: "block", margin: "10px auto 0" }} onClick={() => { setCiSkip(true); try { sessionStorage.setItem(`ft-ci-skip-${document.documentElement.dataset.uid ?? ""}-${date}`, "1"); } catch {} }}>Skip for now</button>
         </section>
       )}
       {next === "workout" && planCard}

@@ -5,6 +5,8 @@ import { NavTracker } from "@/components/BackButton";
 import ExerciseRegistry from "@/components/ExerciseRegistry";
 import { loadCustomExercises } from "@/lib/custom-exercises";
 import { currentUser } from "@/lib/auth";
+import ViewingBanner from "@/components/ViewingBanner";
+import type { User } from "@/lib/types";
 
 export const metadata: Metadata = {
   title: "Family Trainer",
@@ -23,16 +25,17 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Maicie's side of the app gets its own light, bright look.
-  let side: string | undefined;
-  try { side = (await currentUser())?.role === "athlete" ? "athlete" : undefined; } catch { side = undefined; }
+  let me: User | null = null;
+  try { me = await currentUser(); } catch { me = null; }
+  const side = me?.role === "athlete" ? "athlete" : undefined;
   return (
-    <html lang="en" data-side={side}>
+    <html lang="en" data-side={side} data-uid={me?.id} data-viewing={me?.viewedBy ? "1" : undefined}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" />
       </head>
-      <body><ExerciseRegistry list={await loadCustomExercises()}>{children}</ExerciseRegistry><SwRegister /><NavTracker /></body>
+      <body>{me?.viewedBy && <ViewingBanner name={me.name} viewer={me.viewerName ?? "my app"} />}<ExerciseRegistry list={await loadCustomExercises()}>{children}</ExerciseRegistry><SwRegister /><NavTracker /></body>
     </html>
   );
 }

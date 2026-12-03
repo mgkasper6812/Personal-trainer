@@ -9,6 +9,8 @@ export type User = {
   role: Role;
   passHash: string;
   createdAt: string;
+  viewedBy?: string; // set (never stored) when a parent is viewing this member's app
+  viewerName?: string;
 };
 export type PublicUser = Omit<User, "passHash">;
 

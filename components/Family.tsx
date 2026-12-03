@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import BackButton from "./BackButton";
+import OpenSideButton from "./OpenSideButton";
 import { api, localDate } from "@/lib/client";
 import type { Alert, PublicUser, WorkoutSummary } from "@/lib/types";
 
@@ -50,6 +51,7 @@ export default function Family() {
             <p className="small muted">{m.programTitle} · {m.workoutsThisWeek} workout{m.workoutsThisWeek === 1 ? "" : "s"} in the last 7 days</p>
             {m.recent.map((w) => <p key={w.id} className="small" style={{ margin: "4px 0" }}>✓ {w.name} <span className="muted">· {w.date}{w.prs ? ` · ${w.prs} PR` : ""}</span></p>)}
           </>)}
+          {m.id !== r.me.id && <OpenSideButton id={m.id} name={m.name} className="wide primary open-side">{`Open ${m.name}'s app →`}</OpenSideButton>}
           {m.id !== r.me.id && (m.hasProgram || m.hasProfile) && (
             <div className="row" style={{ marginTop: 8, gap: 16 }}>
               <a href={`/today?user=${m.id}`}>Today</a><a href={`/history?user=${m.id}`}>History</a><a href={`/routines?user=${m.id}`}>Program</a>{m.role === "athlete" && <><a href={`/week?athlete=${m.id}`}>Week &amp; practice</a><a href={`/numbers?user=${m.id}`}>Numbers</a><a href={`/clips?user=${m.id}`}>Videos</a></>}

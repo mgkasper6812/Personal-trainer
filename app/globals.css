@@ -655,3 +655,12 @@ a.player-link { display: block; text-decoration: none; color: inherit; }
 .target-line { margin-top: 2px; color: var(--accent2); font-weight: 600; }
 .test-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .test-row input { max-width: 110px; text-align: right; }
+
+/* Parent viewing a family member's app */
+.viewing-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: calc(env(safe-area-inset-top) + 6px) 14px 6px; background: #FFD60A; color: #111; font-size: 14px; box-shadow: 0 1px 6px rgba(0,0,0,.2); }
+.viewing-bar button { background: #111; color: #FFD60A; border: 0; border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 13px; min-height: 0; }
+[data-viewing="1"] body { padding-top: 40px; }
+button.menu-row { width: 100%; background: none; border: 0; border-radius: 0; padding: 0; text-align: left; font: inherit; font-weight: 600; color: var(--text); }
+.open-side { margin-top: 10px; }
+[data-viewing="1"] .logger-head { top: 40px; }

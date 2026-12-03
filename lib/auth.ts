@@ -99,9 +99,30 @@ export async function startSession(userId: string) {
 
 export async function endSession() {
   (await cookies()).delete(COOKIE);
+  (await cookies()).delete(VIEW_COOKIE);
 }
 
+// A parent can switch the whole app to a family member's side ("view as") and back.
+const VIEW_COOKIE = "ft_view_as";
+export async function setViewAs(id: string | null) {
+  const c = await cookies();
+  if (!id) c.delete(VIEW_COOKIE);
+  else c.set(VIEW_COOKIE, id, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 12 });
+}
+
+/** The signed-in person, or — while a parent is viewing a family member's app — that member (with viewedBy set). */
 export async function currentUser(): Promise<User | null> {
+  const me = await sessionUser();
+  if (!me || me.role !== "parent") return me;
+  const as = (await cookies()).get(VIEW_COOKIE)?.value;
+  if (!as || as === me.id) return me;
+  const ids = (await db().get<string[]>("family:members")) ?? [];
+  const target = ids.includes(as) ? await getUser(as) : null;
+  return target ? { ...target, viewedBy: me.id, viewerName: me.name } : me;
+}
+
+/** The person actually signed in on this phone (ignores "view as"). */
+export async function sessionUser(): Promise<User | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   try {

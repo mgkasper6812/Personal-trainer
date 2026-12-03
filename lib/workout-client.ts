@@ -24,12 +24,26 @@ export type ActiveWorkout = {
   watch?: import("./types").Workout["watch"];
 };
 
-const KEY = "ft-active-workout";
+const LEGACY_KEY = "ft-active-workout";
+// Per person, so a parent viewing a family member's app never sees (or overwrites) their own workout in progress.
+function keyFor() {
+  const uid = typeof document !== "undefined" ? document.documentElement.dataset.uid : undefined;
+  return uid ? `${LEGACY_KEY}:${uid}` : LEGACY_KEY;
+}
 export function loadActive(): ActiveWorkout | null {
-  try { const s = localStorage.getItem(KEY); return s ? (JSON.parse(s) as ActiveWorkout) : null; } catch { return null; }
+  try {
+    const KEY = keyFor();
+    let s = localStorage.getItem(KEY);
+    if (!s && KEY !== LEGACY_KEY && document.documentElement.dataset.viewing !== "1") {
+      // one-time move of a workout saved before keys were per person
+      s = localStorage.getItem(LEGACY_KEY);
+      if (s) { localStorage.setItem(KEY, s); localStorage.removeItem(LEGACY_KEY); }
+    }
+    return s ? (JSON.parse(s) as ActiveWorkout) : null;
+  } catch { return null; }
 }
 export function saveActive(w: ActiveWorkout | null) {
-  try { w ? localStorage.setItem(KEY, JSON.stringify(w)) : localStorage.removeItem(KEY); } catch {}
+  try { const KEY = keyFor(); w ? localStorage.setItem(KEY, JSON.stringify(w)) : localStorage.removeItem(KEY); } catch {}
 }
 
 export const columns = (kind: ExerciseKind): { key: keyof LoggedSet; label: string; step?: number }[] => {

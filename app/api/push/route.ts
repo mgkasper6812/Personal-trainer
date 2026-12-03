@@ -21,6 +21,7 @@ export const POST = handle(async (req) => {
     try { new Intl.DateTimeFormat("en-US", { timeZone: b.tz }); prefs.tz = b.tz; } catch {}
   }
   if (b.action === "subscribe") {
+    if (me.viewedBy) return bad("Switch back to your own app to turn on notifications on this phone.", 403);
     const s = b.subscription;
     if (!s || typeof s.endpoint !== "string" || !/^https:\/\//.test(s.endpoint) || !s.keys?.p256dh || !s.keys?.auth) return bad("Bad subscription");
     prefs.subscriptions = [...prefs.subscriptions.filter((x) => x.endpoint !== s.endpoint), { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } }].slice(-5);
