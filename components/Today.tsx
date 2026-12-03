@@ -103,12 +103,10 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
       </div>
       {d && viewUser && <Link href="/today" className="switch-chip"><span className="avatar" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>{d.me.name[0]}</span>Me</Link>}
       <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
-        {d && !viewUser && d.family.slice(0, 1).map((f) => (
-          <Link key={f.id} href={`/today?user=${f.id}`} className="switch-chip" aria-label={`Switch to ${f.name}${f.alerts ? `, ${f.alerts} alert` : ""}`}>
-            <span className="avatar">{f.name[0]}</span>{f.name}{f.alerts > 0 && <span className="alert-dot" />}
-          </Link>
-        ))}
-        {d && !viewUser && <Link href="/me" className="me-btn" aria-label="Me: profile and settings">{d.me.name.slice(0, 1).toUpperCase()}</Link>}
+        {d && !viewUser && (() => { const alerts = d.family.reduce((n, f) => n + (f.alerts ?? 0), 0); return (
+          <Link href={alerts ? "/family" : "/me"} className="me-btn" style={{ position: "relative" }} aria-label={alerts ? `Family: ${alerts} alert${alerts === 1 ? "" : "s"}` : "Me: profile and settings"}>
+            {d.me.name.slice(0, 1).toUpperCase()}{alerts > 0 && <span className="alert-dot" />}
+          </Link>); })()}
       </div>
     </header>
   );

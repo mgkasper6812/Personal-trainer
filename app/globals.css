@@ -664,3 +664,4 @@ a.player-link { display: block; text-decoration: none; color: inherit; }
 button.menu-row { width: 100%; background: none; border: 0; border-radius: 0; padding: 0; text-align: left; font: inherit; font-weight: 600; color: var(--text); }
 .open-side { margin-top: 10px; }
 [data-viewing="1"] .logger-head { top: 40px; }
+.me-btn .alert-dot { position: absolute; top: -1px; right: -1px; border: 2px solid var(--bg); box-sizing: content-box; }
