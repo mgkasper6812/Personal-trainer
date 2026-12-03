@@ -522,20 +522,24 @@ label.file-btn { flex-direction: row; color: var(--text); font-size: 15px; }
 
 /* ================= Her side: Light & Bright ================= */
 [data-side="athlete"] {
-  --bg: #F4F6FB; --card: #FFFFFF; --card2: #EEF2F8; --text: #111827; --muted: #5F6B7A; --line: #E3E8EF; --track: #E3E8EF;
-  --accent: #E0245E; --accent-ink: #FFFFFF; --accent2: #2F6BFF; --soft: #FDE8EF; --nav: rgba(255,255,255,.92); --input: #F7F9FC;
+  --bg: #F6F4FB; --card: #FFFFFF; --card2: #F0ECFA; --text: #17132B; --muted: #625C78; --line: #E6E1F2; --track: #E6E1F2;
+  --accent: #6D4AE0; --accent-ink: #FFFFFF; --accent2: #4F6BED; --soft: #EEE8FD; --nav: rgba(255,255,255,.9); --input: #F8F6FD;
+  --grad: linear-gradient(135deg, #9F86F5 0%, #6D4AE0 100%);
   --green: #12A150; --yellow: #C27803; --red: #DC2626; --warn-bg: #FFF4E5; --warn: #B45309;
-  --glow: rgba(224, 36, 94, 0.28); --radius: 22px;
+  --glow: rgba(109, 74, 224, 0.26); --radius: 22px;
   --display: "Space Grotesk", Inter, system-ui, sans-serif;
   color-scheme: light;
   background: var(--bg); color: var(--text);
 }
-[data-side="athlete"] body { background: var(--bg); color: var(--text); }
+[data-side="athlete"] body { background: linear-gradient(180deg, #ECE5FF 0px, #F3F0FC 260px, var(--bg) 520px) no-repeat, var(--bg); color: var(--text); }
+[data-side="athlete"] button.primary, [data-side="athlete"] a.button.primary, [data-side="athlete"] .chip.on,
+[data-side="athlete"] nav.tabbar .fab, [data-side="athlete"] .active-bar { background: var(--grad); }
+[data-side="athlete"] .hero { background: linear-gradient(160deg, #F1ECFF 0%, #F7F5FD 100%); }
 [data-side="athlete"] .card, [data-side="athlete"] .hero, [data-side="athlete"] .today-list, [data-side="athlete"] .wday,
 [data-side="athlete"] .practice-card { box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 4px 14px rgba(16,24,40,.05); border-color: transparent; }
 [data-side="athlete"] .sheet-backdrop { background: rgba(17,24,39,.35); }
 [data-side="athlete"] .tabbar { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top-color: var(--line); }
-[data-side="athlete"] .heat i.half, [data-side="athlete"] i.key.half { background: #F9B8CB; }
+[data-side="athlete"] .heat i.half, [data-side="athlete"] i.key.half { background: #CDBEF7; }
 [data-side="athlete"] .wchip.k-school { color: #1D4ED8; border-color: #C7D7FE; background: #EEF3FF; }
 [data-side="athlete"] .wchip.k-work { color: #B45309; border-color: #FBD9A8; background: #FFF6EA; }
 [data-side="athlete"] .wchip.k-trainer, [data-side="athlete"] .wchip.k-workout.trainer { color: #7E22CE; border-color: #E4CCFA; background: #F7EEFF; }
@@ -546,7 +550,7 @@ label.file-btn { flex-direction: row; color: var(--text); font-size: 15px; }
 
 /* Player card */
 .player-card { position: relative; overflow: hidden; border-radius: 24px; padding: 18px 18px 14px; margin-bottom: 14px; color: #fff;
-  background: radial-gradient(120% 140% at 100% 0%, #FF7A59 0%, #E0245E 45%, #8B2BE2 100%); box-shadow: 0 10px 30px rgba(224,36,94,.25); }
+  background: radial-gradient(120% 140% at 100% 0%, #C4B2FF 0%, #7C5CE6 45%, #3B2A8F 100%); box-shadow: 0 10px 30px rgba(109,74,224,.25); }
 .player-card::after { content: ""; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%;
   border: 18px solid rgba(255,255,255,.12); }
 .pc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; position: relative; z-index: 1; }
