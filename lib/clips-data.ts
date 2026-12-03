@@ -15,7 +15,10 @@ const posterKey = (id: string) => `clip-poster:${id}`;
 const MAX_CLIPS = 400;
 
 /** Vercel Blob when it's connected; otherwise a local folder (development only). */
-export const blobMode = () => !!process.env.BLOB_READ_WRITE_TOKEN;
+// Vercel now connects stores by ID (the app signs in automatically); older stores use a read-write token.
+export const blobAuth = (): "presigned" | "token" | null =>
+  process.env.BLOB_STORE_ID ? "presigned" : process.env.BLOB_READ_WRITE_TOKEN ? "token" : null;
+export const blobMode = () => blobAuth() !== null;
 export function storageReady() {
   if (blobMode() || process.env.NODE_ENV !== "production") return null;
   return "Video storage isn't connected yet. In Vercel: Storage → Create → Blob (private), connect it to this project, then redeploy.";

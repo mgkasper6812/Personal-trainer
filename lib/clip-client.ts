@@ -1,5 +1,5 @@
 "use client";
-import { upload } from "@vercel/blob/client";
+import { upload, uploadPresigned } from "@vercel/blob/client";
 import { MAX_CLIP_MB, playSrc, type Clip } from "./clips";
 
 let mode: Promise<string> | null = null;
@@ -12,8 +12,8 @@ export async function uploadVideo(file: File, onProgress: (pct: number) => void)
   if (file.size > MAX_CLIP_MB * 1024 * 1024) throw new Error(`That clip is over ${MAX_CLIP_MB} MB. Trim it in Photos (or record in 1080p) and try again.`);
   const m = await uploadMode();
   const name = `clips/${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID().slice(0, 8)}.${extOf(file)}`;
-  if (m === "blob") {
-    const r = await upload(name, file, {
+  if (m === "blob" || m === "presigned") {
+    const r = await (m === "presigned" ? uploadPresigned : upload)(name, file, {
       access: "private", handleUploadUrl: "/api/clips/upload", contentType: file.type || "video/mp4",
       multipart: file.size > 25 * 1024 * 1024, onUploadProgress: (e) => onProgress(e.percentage),
     });
