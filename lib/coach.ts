@@ -3,7 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 import { db } from "./db";
 import { EXERCISE_BY_ID, libraryForPrompt } from "./exercises";
-import { ExerciseGuide, FoodEstimate, PracticePlanWire, RadarRead, ClipReviewRead, Program, ProgramWire, ShiftRead, TrainerSheet, ProteinEstimate, RecipeBatch, ScreenshotWorkout, programFromWire } from "./schemas";
+import { ExerciseGuide, FoodEstimate, PracticePlanWire, RadarRead, ClipReviewRead, ReelDraftRead, Program, ProgramWire, ShiftRead, TrainerSheet, ProteinEstimate, RecipeBatch, ScreenshotWorkout, programFromWire } from "./schemas";
 import { GUIDE_SYSTEM, RECIPE_SYSTEM, coachSystem, programRequest, recipeRequest } from "./prompts";
 import * as mock from "./mock";
 import type { HealthBio, Profile, Role } from "./types";
@@ -295,6 +295,28 @@ export async function readRadar(images: ImgIn[]): Promise<{ found: boolean; read
 }
 
 /** Describe what a few frames of a practice clip show. Observations only — swing and throwing changes belong to her coaches. */
+export type ReelClipIn = { n: number; title: string; kind: string; duration: number; mark: number | null; number: string; detail: string; note: string; frameTimes: number[]; images: ImgIn[] };
+/** First cut of a short vertical highlight video for X and recruiting emails. */
+export async function draftReel(clips: ReelClipIn[], profile: string) {
+  if (mockMode()) return mock.reelDraft(clips);
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+  for (const c of clips) {
+    content.push({ type: "text", text: `Clip ${c.n}: ${c.title} (${c.kind}), ${c.duration.toFixed(1)} s long.` +
+      (c.mark != null ? ` Marked moment (contact/release) at ${c.mark.toFixed(2)} s.` : "") +
+      (c.number ? ` Measured: ${c.number}.` : "") + (c.detail ? ` Set: ${c.detail}.` : "") + (c.note ? ` Note: ${c.note}.` : "") +
+      (c.frameTimes.length ? ` Frames below at ${c.frameTimes.map((t) => `${t.toFixed(1)} s`).join(", ")}.` : "") });
+    content.push(...imgBlocks(c.images));
+  }
+  content.push({ type: "text", text: `Athlete: ${profile || "high school softball player"}. Cut the video.` });
+  return (await ask(ReelDraftRead, {
+    system: "You cut a short vertical video (20–40 seconds total) from a high school softball player's practice and workout clips. It goes on X and in emails to college coaches. " +
+      "For each clip worth showing, pick the 2–5 seconds that show the rep: build-up, the moment, the finish. Center swings and throws on the marked moment when there is one. Skip dead time, walking, setup. Drop a clip only if nothing usable shows. " +
+      "Order: a strong rep first, then mix skills and workouts, best rep last. Labels and caption use only facts given; never invent a number, weight or team. Plain words, no em dashes.",
+    messages: [{ role: "user", content }],
+    effort: "low", maxTokens: 3000,
+  })).data;
+}
+
 export async function reviewClip(images: ImgIn[], ctx: { drill: string; kind: string; note: string; value: string }): Promise<{ usable: boolean; observations: string[]; checkWith: string }> {
   if (mockMode()) return mock.clipReview(ctx.kind);
   return (await ask(ClipReviewRead, {

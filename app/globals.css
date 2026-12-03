@@ -669,3 +669,20 @@ button.menu-row { width: 100%; background: none; border: 0; border-radius: 0; pa
 .open-side { margin-top: 10px; }
 [data-viewing="1"] .logger-head { top: 40px; }
 .me-btn .alert-dot { position: absolute; top: -1px; right: -1px; border: 2px solid var(--bg); box-sizing: content-box; }
+
+/* Highlight video maker */
+.reel-pick { position: relative; }
+.reel-num { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 700; font-size: 13px; pointer-events: none; }
+.reel-go { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 12px); margin-top: 14px; }
+.reel-seg-top { display: flex; gap: 12px; align-items: flex-start; }
+.reel-seg-top video { width: 84px; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 10px; background: #000; flex: 0 0 84px; }
+.reel-seg .note-input { margin-top: 6px; }
+.reel-range { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.reel-range span { width: 84px; flex: 0 0 84px; }
+.reel-range input { flex: 1; }
+.reel-canvas { display: block; width: min(100%, 300px); aspect-ratio: 9 / 16; margin: 0 auto; border-radius: 16px; background: #000; }
+.reel-host { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; overflow: hidden; }
+.reel-host video { width: 2px; height: 2px; }
+label.reel-range { flex-direction: row; align-items: center; }
+.reel-range input[type=range] { padding: 0; border: 0; background: none; min-height: 0; height: 28px; }
+.reel-range input[type=range] { accent-color: var(--accent); }

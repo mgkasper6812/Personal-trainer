@@ -1,0 +1,416 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { api, localDate } from "@/lib/client";
+import { framesAt, posterAndDuration, shareFile, uploadVideo } from "@/lib/clip-client";
+import { clipTitle, playSrc, posterSrc, type Clip } from "@/lib/clips";
+import BackButton from "./BackButton";
+import { ClipThumb, useClips } from "./Clips";
+
+type Seg = { clipId: string; start: number; end: number; slowMo: boolean; label: string };
+type Athlete = {
+  name: string; position: string; gradYear: number | null; bats: string | null; throws: string | null;
+  recruiting: { heightIn?: number | null; gpa?: number | null; hsTeam?: string; hsNumber?: string; travelTeam?: string; travelNumber?: string } | null;
+};
+type Text = { name: string; opening: boolean; teams: boolean; heightGpa: boolean; labels: boolean; corner: boolean; closing: boolean; closingText: string };
+
+const W = 1080, H = 1920, FPS = 30;
+const OPEN_SEC = 2.2, CLOSE_SEC = 3;
+const MAX_CLIPS = 10;
+const TEXT_KEY = "ft-reel-text";
+
+const fmtT = (t: number) => `${t.toFixed(1)}s`;
+const heightTxt = (i?: number | null) => (i ? `${Math.floor(i / 12)}'${i % 12}"` : "");
+function teamsLine(a: Athlete) {
+  const r = a.recruiting ?? {};
+  return [r.hsTeam && `${r.hsTeam}${r.hsNumber ? ` #${r.hsNumber}` : ""}`, r.travelTeam && `${r.travelTeam}${r.travelNumber ? ` #${r.travelNumber}` : ""}`].filter(Boolean).join("  ·  ");
+}
+const classLine = (a: Athlete) => [a.gradYear && `Class of ${a.gradYear}`, a.position, a.bats && a.throws && `B ${a.bats} / T ${a.throws}`].filter(Boolean).join("  ·  ");
+const cornerTag = (a: Athlete, name: string) => [name.toUpperCase(), a.gradYear, a.position].filter(Boolean).join(" · ");
+
+/**
+ * Highlight video maker: pick clips (or add from Photos), the coach drafts the cut,
+ * you adjust it, and the phone renders a vertical video for X and emails.
+ */
+export default function ReelMaker({ athleteId }: { athleteId?: string }) {
+  const { data, load, q } = useClips(athleteId);
+  const [athlete, setAthlete] = useState<Athlete | null>(null);
+  const [pick, setPick] = useState<string[]>([]);
+  const [step, setStep] = useState<"pick" | "edit" | "render">("pick");
+  const [segs, setSegs] = useState<Seg[]>([]);
+  const [caption, setCaption] = useState("");
+  const [text, setText] = useState<Text | null>(null);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [adding, setAdding] = useState<string | null>(null);
+  const lib = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    api<{ athlete: Athlete }>(`/api/numbers${q}`).then((r) => {
+      setAthlete(r.athlete);
+      let saved: Partial<Text> = {};
+      try { saved = JSON.parse(localStorage.getItem(TEXT_KEY) ?? "{}"); } catch {}
+      const a = r.athlete;
+      setText({
+        name: a.name, opening: true, teams: !!teamsLine(a), heightGpa: false, labels: true, corner: true, closing: true,
+        closingText: [a.name, classLine(a), teamsLine(a)].filter(Boolean).join("\n"), ...saved,
+      });
+    }, () => {});
+  }, [q]);
+  useEffect(() => { if (text) try { localStorage.setItem(TEXT_KEY, JSON.stringify(text)); } catch {} }, [text]);
+
+  if (!data || !athlete || !text) return <main><p className="muted"><span className="spinner" />Loading…</p></main>;
+  const clips = data.clips.filter((c) => c.kind !== "reel");
+  const byId = new Map(data.clips.map((c) => [c.id, c]));
+  const toggle = (c: Clip) => setPick((p) => (p.includes(c.id) ? p.filter((x) => x !== c.id) : p.length >= MAX_CLIPS ? p : [...p, c.id]));
+
+  async function addFromPhotos(files: FileList | null) {
+    if (!files?.length) return;
+    setErr("");
+    const list = [...files].slice(0, MAX_CLIPS);
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      try {
+        setAdding(`Adding ${i + 1} of ${list.length}…`);
+        const [pathname, meta] = await Promise.all([uploadVideo(f, (p) => setAdding(`Adding ${i + 1} of ${list.length}… ${Math.round(p)}%`)), posterAndDuration(f)]);
+        const r = await api<{ clip: Clip }>(`/api/clips${q}`, { body: { action: "add", pathname, contentType: f.type, size: f.size, ...meta, kind: "other", date: localDate() } });
+        setPick((p) => (p.length >= MAX_CLIPS ? p : [...p, r.clip.id]));
+      } catch (e) { setErr(`${f.name}: ${(e as Error).message}`); }
+    }
+    setAdding(null); load();
+  }
+
+  async function draft() {
+    setErr(""); setBusy("Looking through the clips…");
+    try {
+      const chosen = pick.map((id) => byId.get(id)!).filter(Boolean);
+      const frames: Record<string, { t: number[]; images: string[] }> = {};
+      for (const c of chosen) {
+        const d = c.duration ?? 4;
+        const ts = c.mark != null ? [c.mark - 1, c.mark, c.mark + 0.8] : [d * 0.2, d * 0.5, d * 0.8];
+        try { frames[c.id] = await framesAt(c, ts); } catch { /* the coach can still go by the tags */ }
+      }
+      const profile = [text!.name, classLine(athlete!), teamsLine(athlete!)].filter(Boolean).join(", ");
+      const r = await api<{ segments: Seg[]; caption: string }>(`/api/clips${q}`, { body: { action: "reelDraft", ids: chosen.map((c) => c.id), frames, profile } });
+      setSegs(r.segments); setCaption(r.caption); setStep("edit");
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(""); }
+  }
+
+  const total = segs.reduce((n, s) => n + (s.end - s.start) * (s.slowMo ? 2 : 1), 0) + (text.opening ? OPEN_SEC : 0) + (text.closing ? CLOSE_SEC : 0);
+
+  if (step === "render") return <Render segs={segs} byId={byId} athlete={athlete} text={text} caption={caption} q={q} total={total} onBack={() => setStep("edit")} onSaved={load} />;
+
+  if (step === "edit") return (
+    <main>
+      <button className="link" onClick={() => setStep("pick")}>‹ Clips</button>
+      <h1 style={{ margin: "6px 0 2px" }}>Your cut</h1>
+      <p className="small muted" style={{ marginTop: 0 }}>About {Math.round(total)} seconds, vertical. Reorder, trim, or change the words, then make the video.</p>
+      {segs.map((s, i) => {
+        const c = byId.get(s.clipId);
+        if (!c) return null;
+        const set = (p: Partial<Seg>) => setSegs((x) => x.map((y, j) => (j === i ? { ...y, ...p } : y)));
+        const move = (d: -1 | 1) => setSegs((x) => { const n = [...x]; const j = i + d; if (j < 0 || j >= n.length) return x; [n[i], n[j]] = [n[j], n[i]]; return n; });
+        return <SegCard key={`${s.clipId}-${i}`} s={s} c={c} n={i + 1} last={i === segs.length - 1} set={set} move={move} remove={() => setSegs((x) => x.filter((_, j) => j !== i))} />;
+      })}
+
+      <section className="card">
+        <h2>Words on the video</h2>
+        <label className="field-label" htmlFor="reel-name">Name on the video</label>
+        <input id="reel-name" className="note-input" value={text.name} onChange={(e) => setText({ ...text, name: e.target.value })} />
+        <div className="chips" style={{ margin: "10px 0" }}>
+          {([["opening", "Opening card"], ["teams", "Teams & numbers"], ["heightGpa", "Height / GPA"], ["labels", "Drill & numbers on clips"], ["corner", "Name in corner"], ["closing", "Closing card"]] as const).map(([k, l]) => (
+            <button key={k} className={`chip ${text[k] ? "on" : ""}`} onClick={() => setText({ ...text, [k]: !text[k] })}>{l}</button>
+          ))}
+        </div>
+        {text.closing && (<>
+          <label className="field-label" htmlFor="reel-close">Closing card (one line each — add her email or X handle)</label>
+          <textarea id="reel-close" className="note-input" rows={4} value={text.closingText} onChange={(e) => setText({ ...text, closingText: e.target.value })} />
+        </>)}
+      </section>
+
+      <section className="card">
+        <h2>Post text for X</h2>
+        <textarea className="note-input" rows={3} value={caption} onChange={(e) => setCaption(e.target.value)} />
+        <button className="link small" onClick={() => navigator.clipboard?.writeText(caption)}>Copy</button>
+      </section>
+      {err && <p className="error">{err}</p>}
+      <button className="wide primary" disabled={!segs.length} onClick={() => setStep("render")}>Make the video</button>
+    </main>
+  );
+
+  return (
+    <main>
+      <BackButton fallback={`/clips${q}`} />
+      <span className="eyebrow">{data.athlete.name}</span>
+      <h1 style={{ margin: 0 }}>Make a highlight video</h1>
+      <p className="small muted">Pick up to {MAX_CLIPS} clips in the order you like. The coach picks the best seconds of each and writes the labels; you can change everything before it&rsquo;s made.</p>
+      <div className="row" style={{ gap: 8, margin: "10px 0" }}>
+        <button className="wide" disabled={!!adding} onClick={() => lib.current?.click()}>{adding ?? "+ Add videos from Photos"}</button>
+      </div>
+      <input ref={lib} type="file" accept="video/*" multiple hidden onChange={(e) => { addFromPhotos(e.target.files); e.target.value = ""; }} />
+      {data.storage && <p className="error">{data.storage}</p>}
+      {!clips.length && <p className="muted">No clips yet — record some in a workout or practice, or add them from Photos.</p>}
+      <div className="clip-grid">
+        {clips.map((c) => (
+          <div key={c.id} className="reel-pick">
+            <ClipThumb c={c} selected={pick.includes(c.id)} onClick={() => toggle(c)} />
+            {pick.includes(c.id) && <span className="reel-num">{pick.indexOf(c.id) + 1}</span>}
+          </div>
+        ))}
+      </div>
+      {err && <p className="error">{err}</p>}
+      <div className="reel-go">
+        <button className="wide primary" disabled={!pick.length || !!busy || !!adding} onClick={draft}>
+          {busy || (pick.length ? `Draft the video (${pick.length} clip${pick.length === 1 ? "" : "s"})` : "Pick clips")}
+        </button>
+      </div>
+    </main>
+  );
+}
+
+function SegCard({ s, c, n, last, set, move, remove }: { s: Seg; c: Clip; n: number; last: boolean; set: (p: Partial<Seg>) => void; move: (d: -1 | 1) => void; remove: () => void }) {
+  const v = useRef<HTMLVideoElement>(null);
+  const d = c.duration ?? Math.max(s.end, 4);
+  const preview = () => {
+    const el = v.current; if (!el) return;
+    el.currentTime = s.start; el.playbackRate = s.slowMo ? 0.5 : 1; el.play().catch(() => {});
+  };
+  return (
+    <section className="card reel-seg">
+      <div className="reel-seg-top">
+        <video ref={v} src={playSrc(c)} poster={posterSrc(c)} muted playsInline preload="metadata" onClick={preview}
+          onTimeUpdate={(e) => { if (e.currentTarget.currentTime >= s.end) { e.currentTarget.pause(); e.currentTarget.currentTime = s.start; } }}
+          onLoadedMetadata={(e) => { e.currentTarget.currentTime = s.start; }} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="row between"><b>{n}. {clipTitle(c)}</b><span className="small muted">{fmtT(s.end - s.start)}{s.slowMo ? " · slow" : ""}</span></div>
+          <input className="note-input" aria-label="Label on the video" value={s.label} onChange={(e) => set({ label: e.target.value })} />
+          <div className="row" style={{ gap: 6, marginTop: 6 }}>
+            <button className="chip" onClick={preview}>▶ Preview</button>
+            <button className={`chip ${s.slowMo ? "on" : ""}`} onClick={() => set({ slowMo: !s.slowMo })}>Slow-mo</button>
+          </div>
+        </div>
+      </div>
+      <label className="reel-range"><span>Start {fmtT(s.start)}</span>
+        <input type="range" min={0} max={d} step={0.05} value={s.start} onChange={(e) => { const t = Number(e.target.value); set({ start: Math.min(t, s.end - 0.5) }); if (v.current) v.current.currentTime = t; }} /></label>
+      <label className="reel-range"><span>End {fmtT(s.end)}</span>
+        <input type="range" min={0} max={d} step={0.05} value={s.end} onChange={(e) => { const t = Number(e.target.value); set({ end: Math.max(t, s.start + 0.5) }); if (v.current) v.current.currentTime = t; }} /></label>
+      <div className="row" style={{ gap: 14 }}>
+        <button className="link small" disabled={n === 1} onClick={() => move(-1)}>↑ Up</button>
+        <button className="link small" disabled={last} onClick={() => move(1)}>↓ Down</button>
+        <button className="link small danger-text" onClick={remove}>Remove</button>
+      </div>
+    </section>
+  );
+}
+
+// ---------- rendering (on the phone: canvas → MediaRecorder) ----------
+
+function pickMime() {
+  const types = ["video/mp4;codecs=avc1.42E01E", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
+  return types.find((t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t)) ?? "";
+}
+
+function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+function fitText(g: CanvasRenderingContext2D, t: string, max: number, size: number, weight = 700, family = "'Space Grotesk', Inter, sans-serif") {
+  let s = size;
+  do { g.font = `${weight} ${s}px ${family}`; s -= 2; } while (g.measureText(t).width > max && s > 20);
+}
+function cardBg(g: CanvasRenderingContext2D) {
+  const gr = g.createLinearGradient(0, 0, W, H);
+  gr.addColorStop(0, "#2A1F66"); gr.addColorStop(0.55, "#5B3FCF"); gr.addColorStop(1, "#9F86F5");
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+}
+function drawCard(g: CanvasRenderingContext2D, lines: { t: string; size: number; weight?: number; alpha?: number }[]) {
+  cardBg(g);
+  const gap = 28;
+  const heights = lines.map((l) => l.size);
+  let y = H / 2 - (heights.reduce((a, b) => a + b, 0) + gap * (lines.length - 1)) / 2;
+  g.textAlign = "center"; g.textBaseline = "top";
+  for (const l of lines) {
+    fitText(g, l.t, W - 140, l.size, l.weight ?? 700, l.weight && l.weight < 700 ? "Inter, sans-serif" : undefined);
+    g.fillStyle = `rgba(255,255,255,${l.alpha ?? 1})`; g.fillText(l.t, W / 2, y); y += l.size + gap;
+  }
+}
+function drawVideo(g: CanvasRenderingContext2D, v: HTMLVideoElement) {
+  const vw = v.videoWidth || 1080, vh = v.videoHeight || 1920;
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  const cover = Math.max(W / vw, H / vh);
+  if (vw > vh) {
+    // wide clip in a vertical frame: dimmed fill behind, whole clip on top
+    g.globalAlpha = 0.35; g.drawImage(v, (W - vw * cover) / 2, (H - vh * cover) / 2, vw * cover, vh * cover); g.globalAlpha = 1;
+    const fit = W / vw; g.drawImage(v, 0, (H - vh * fit) / 2, W, vh * fit);
+  } else {
+    g.drawImage(v, (W - vw * cover) / 2, (H - vh * cover) / 2, vw * cover, vh * cover);
+  }
+}
+function drawOverlays(g: CanvasRenderingContext2D, label: string, corner: string) {
+  if (corner) {
+    g.font = "600 38px Inter, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+    const w = g.measureText(corner).width + 56;
+    g.fillStyle = "rgba(0,0,0,.45)"; roundRect(g, 48, 110, w, 76, 38); g.fill();
+    g.fillStyle = "#fff"; g.fillText(corner, 76, 148);
+  }
+  if (label) {
+    const parts = label.split(" · ");
+    const big = parts.length > 1 ? parts.slice(1).join(" · ") : "";
+    const small = parts[0];
+    g.textAlign = "left"; g.textBaseline = "top";
+    let y = H - 330;
+    if (big) {
+      fitText(g, big, W - 200, 76);
+      const bw = g.measureText(big).width + 64;
+      const gr = g.createLinearGradient(48, 0, 48 + bw, 0); gr.addColorStop(0, "#9F86F5"); gr.addColorStop(1, "#6D4AE0");
+      g.fillStyle = gr; roundRect(g, 48, y + 70, bw, 110, 28); g.fill();
+      g.fillStyle = "#fff"; g.fillText(big, 80, y + 88);
+    } else y += 70;
+    fitText(g, small, W - 140, 48, 700);
+    g.shadowColor = "rgba(0,0,0,.7)"; g.shadowBlur = 16; g.fillStyle = "#fff"; g.fillText(small, 52, y); g.shadowBlur = 0;
+  }
+}
+
+function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved }: {
+  segs: Seg[]; byId: Map<string, Clip>; athlete: Athlete; text: Text; caption: string; q: string; total: number; onBack: () => void; onSaved: () => void;
+}) {
+  const cv = useRef<HTMLCanvasElement>(null);
+  const [status, setStatus] = useState("Getting the clips…");
+  const [pct, setPct] = useState(0);
+  const [out, setOut] = useState<{ file: File; url: string } | null>(null);
+  const [err, setErr] = useState("");
+  const [saved, setSaved] = useState<Clip | null>(null);
+  const [saving, setSaving] = useState(false);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current) return; started.current = true;
+    const cleanup: (() => void)[] = [];
+    (async () => {
+      try {
+        const mime = pickMime();
+        if (!mime) throw new Error("This browser can't make videos. Use Safari on the iPhone or Chrome on a computer.");
+        await Promise.all(["700 120px 'Space Grotesk'", "600 40px Inter", "700 48px Inter"].map((f) => document.fonts.load(f).catch(() => {})));
+        // load each clip once, as a local copy (so frames can be drawn and seeking is instant)
+        const ids = [...new Set(segs.map((s) => s.clipId))];
+        const vids = new Map<string, HTMLVideoElement>();
+        const host = document.createElement("div"); host.className = "reel-host"; document.body.appendChild(host); cleanup.push(() => host.remove());
+        for (let i = 0; i < ids.length; i++) {
+          setStatus(`Getting clip ${i + 1} of ${ids.length}…`);
+          const r = await fetch(`${playSrc(byId.get(ids[i])!)}&proxy=1`);
+          if (!r.ok) throw new Error("Couldn't load one of the clips.");
+          const url = URL.createObjectURL(await r.blob()); cleanup.push(() => URL.revokeObjectURL(url));
+          const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url; host.appendChild(v);
+          await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error("Couldn't open one of the clips.")); v.load(); });
+          vids.set(ids[i], v);
+        }
+        const seekTo = (v: HTMLVideoElement, t: number) => new Promise<void>((res) => {
+          if (Math.abs(v.currentTime - t) < 0.02) return res();
+          const done = () => { v.removeEventListener("seeked", done); res(); };
+          v.addEventListener("seeked", done); v.currentTime = t; setTimeout(done, 2500);
+        });
+        await seekTo(vids.get(segs[0].clipId)!, segs[0].start);
+
+        const c = cv.current!; c.width = W; c.height = H;
+        const g = c.getContext("2d")!;
+        let scene: () => void = () => {};
+        let raf = 0; const loop = () => { scene(); raf = requestAnimationFrame(loop); }; loop();
+        cleanup.push(() => cancelAnimationFrame(raf));
+
+        const name = text.name.trim() || athlete.name;
+        const corner = text.corner ? cornerTag(athlete, name) : "";
+        const r = athlete.recruiting ?? {};
+        const hg = text.heightGpa ? [heightTxt(r.heightIn), r.gpa ? `${r.gpa} GPA` : ""].filter(Boolean).join("  ·  ") : "";
+
+        const stream = c.captureStream(FPS);
+        const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+        const chunks: Blob[] = [];
+        rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        const stopped = new Promise<void>((res) => { rec.onstop = () => res(); });
+        let elapsed = 0;
+        const tick = (sec: number) => { elapsed += sec; setPct(Math.min(99, (elapsed / total) * 100)); };
+        const hold = (sec: number) => new Promise<void>((res) => setTimeout(res, sec * 1000));
+
+        setStatus("Making the video — keep this screen open…");
+        // the opening card draws before recording starts so the first frame isn't blank
+        if (text.opening) scene = () => drawCard(g, [
+          { t: name, size: 120 }, { t: classLine(athlete), size: 48, weight: 600, alpha: 0.92 },
+          ...(text.teams && teamsLine(athlete) ? [{ t: teamsLine(athlete), size: 40, weight: 500, alpha: 0.85 }] : []),
+          ...(hg ? [{ t: hg, size: 40, weight: 500, alpha: 0.85 }] : []),
+        ]);
+        else { const v0 = vids.get(segs[0].clipId)!; scene = () => { drawVideo(g, v0); drawOverlays(g, text.labels ? segs[0].label : "", corner); }; }
+        scene();
+        rec.start(500);
+        if (text.opening) { await hold(OPEN_SEC); tick(OPEN_SEC); }
+
+        for (let i = 0; i < segs.length; i++) {
+          const s = segs[i]; const v = vids.get(s.clipId)!;
+          if (Math.abs(v.currentTime - s.start) > 0.02) {
+            // seeking mid-video: pause the recording so the wait doesn't show as a frozen frame
+            try { rec.pause(); } catch {}
+            await seekTo(v, s.start);
+            try { rec.resume(); } catch {}
+          }
+          scene = () => { drawVideo(g, v); drawOverlays(g, text.labels ? s.label : "", corner); };
+          v.playbackRate = s.slowMo ? 0.5 : 1;
+          await v.play().catch(() => {});
+          const t0 = performance.now();
+          await new Promise<void>((res) => {
+            const check = () => { if (v.currentTime >= s.end || v.ended || v.paused || performance.now() - t0 > 30000) res(); else requestAnimationFrame(check); };
+            check();
+          });
+          v.pause();
+          tick((s.end - s.start) * (s.slowMo ? 2 : 1));
+          // get the next clip ready while this one still shows
+          const nx = segs[i + 1];
+          if (nx && nx.clipId !== s.clipId) await seekTo(vids.get(nx.clipId)!, nx.start);
+        }
+        if (text.closing) {
+          const lines = text.closingText.split("\n").map((l) => l.trim()).filter(Boolean);
+          scene = () => drawCard(g, lines.map((t, i) => (i === 0 ? { t, size: 96 } : { t, size: 44, weight: 600, alpha: 0.9 })));
+          await hold(CLOSE_SEC); tick(CLOSE_SEC);
+        }
+        rec.stop(); await stopped;
+        stream.getTracks().forEach((t) => t.stop());
+        const type = mime.split(";")[0];
+        const file = new File(chunks, `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-highlights-${localDate()}.${type.includes("mp4") ? "mp4" : "webm"}`, { type });
+        setOut({ file, url: URL.createObjectURL(file) }); setPct(100); setStatus("Done");
+      } catch (e) { setErr((e as Error).message); }
+      finally { cleanup.forEach((f) => f()); }
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function save() {
+    if (!out) return;
+    setSaving(true); setErr("");
+    try {
+      const [pathname, meta] = await Promise.all([uploadVideo(out.file, () => {}), posterAndDuration(out.file)]);
+      const r = await api<{ clip: Clip }>(`/api/clips${q}`, { body: { action: "add", pathname, contentType: out.file.type, size: out.file.size, ...meta, kind: "reel", note: caption, date: localDate() } });
+      setSaved(r.clip); onSaved();
+    } catch (e) { setErr((e as Error).message); } finally { setSaving(false); }
+  }
+  async function share() {
+    if (!out) return;
+    setErr("");
+    try { await shareFile(out.file, "Highlights"); } catch (e) { setErr((e as Error).message); }
+  }
+
+  return (
+    <main>
+      <button className="link" onClick={onBack} disabled={!out && !err}>‹ Back to the cut</button>
+      <h1 style={{ margin: "6px 0 10px" }}>{out ? "Your video" : "Making it…"}</h1>
+      {!out && <>
+        <canvas ref={cv} className="reel-canvas" />
+        <div className="upload-bar" style={{ marginTop: 10 }}><div style={{ width: `${Math.max(3, pct)}%` }} /></div>
+        <p className="small muted">{status} It takes about as long as the video ({Math.round(total)} s).</p>
+      </>}
+      {out && <>
+        <video className="reel-canvas" src={out.url} controls playsInline />
+        <button className="wide primary" style={{ marginTop: 12 }} onClick={share}>Share or save to Photos</button>
+        <p className="small muted" style={{ margin: "6px 0 10px" }}>Opens the share sheet: pick X to post it, Mail to email it, or Save Video for the album.</p>
+        {caption && <button className="wide" onClick={() => navigator.clipboard?.writeText(caption)}>Copy the post text</button>}
+        <button className="wide" style={{ marginTop: 8 }} disabled={saving || !!saved} onClick={save}>{saved ? "✓ Saved in Videos" : saving ? "Saving…" : "Keep it in the app"}</button>
+        {out.file.type.includes("webm") && <p className="small muted">This browser made a .webm file. X needs .mp4 — make it on the iPhone (Safari) for posting.</p>}
+      </>}
+      {err && <p className="error">{err}</p>}
+    </main>
+  );
+}

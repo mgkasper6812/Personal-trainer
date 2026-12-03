@@ -14,8 +14,8 @@ export type ClipLink = { exerciseId?: string | null; workoutId?: string | null; 
  * Record (opens the phone's camera — slow-mo works) or pick from Photos, then upload and tag.
  * After it's saved, one tap opens the share sheet to drop it in the family's shared album.
  */
-export default function RecordButton({ athleteId, link, values = [], label = "Record", className = "", onAdded }: {
-  athleteId?: string; link: ClipLink; values?: number[]; label?: string; className?: string; onAdded?: (c: Clip) => void;
+export default function RecordButton({ athleteId, link, values = [], details = [], label = "Record", className = "", onAdded }: {
+  athleteId?: string; link: ClipLink; values?: number[]; details?: string[]; label?: string; className?: string; onAdded?: (c: Clip) => void;
 }) {
   const cam = useRef<HTMLInputElement>(null);
   const lib = useRef<HTMLInputElement>(null);
@@ -28,13 +28,13 @@ export default function RecordButton({ athleteId, link, values = [], label = "Re
       </span>
       <input ref={cam} type="file" accept="video/*" capture="environment" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
       <input ref={lib} type="file" accept="video/*" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
-      {file && <UploadSheet file={file} athleteId={athleteId} link={link} values={values} onClose={() => setFile(null)} onAdded={onAdded} />}
+      {file && <UploadSheet file={file} athleteId={athleteId} link={link} values={values} details={details} onClose={() => setFile(null)} onAdded={onAdded} />}
     </>
   );
 }
 
-function UploadSheet({ file, athleteId, link, values, onClose, onAdded }: {
-  file: File; athleteId?: string; link: ClipLink; values: number[]; onClose: () => void; onAdded?: (c: Clip) => void;
+function UploadSheet({ file, athleteId, link, values, details, onClose, onAdded }: {
+  file: File; athleteId?: string; link: ClipLink; values: number[]; details: string[]; onClose: () => void; onAdded?: (c: Clip) => void;
 }) {
   const kind0 = link.kind ?? kindForExercise(link.exerciseId);
   const [pct, setPct] = useState(0);
@@ -44,6 +44,7 @@ function UploadSheet({ file, athleteId, link, values, onClose, onAdded }: {
   const [metric, setMetric] = useState<MetricKey | null>(metricForExercise(link.exerciseId, kind0));
   const [value, setValue] = useState<number | null>(null);
   const [note, setNote] = useState("");
+  const [detail, setDetail] = useState(details.length ? details[details.length - 1] : "");
   const [shared, setShared] = useState(false);
   const started = useRef(false);
   const q = athleteId ? `?user=${athleteId}` : "";
@@ -65,7 +66,7 @@ function UploadSheet({ file, athleteId, link, values, onClose, onAdded }: {
   async function saveTags() {
     if (!clip) return;
     try {
-      const r = await api<{ clip: Clip }>(`/api/clips${q}`, { body: { action: "update", id: clip.id, kind, metric, value, note } });
+      const r = await api<{ clip: Clip }>(`/api/clips${q}`, { body: { action: "update", id: clip.id, kind, metric, value, note, detail } });
       onAdded?.(r.clip);
     } catch {}
     onClose();
@@ -103,6 +104,13 @@ function UploadSheet({ file, athleteId, link, values, onClose, onAdded }: {
           </div>}
           <NumberInput aria-label="Reading" value={value} decimals={m.decimals} placeholder={`This rep (${m.unit}) — optional`} onChange={setValue} />
         </>}
+      </>)}
+      {kind === "workout" && (<>
+        <div className="field-label">The set</div>
+        {details.length > 0 && <div className="chips" style={{ marginBottom: 8 }}>
+          {[...new Set(details)].slice(-6).map((d) => <button key={d} className={`chip ${detail === d ? "on" : ""}`} onClick={() => setDetail(d)}>{d}</button>)}
+        </div>}
+        <input className="note-input" placeholder="e.g. 135 lb × 5 (optional)" value={detail} onChange={(e) => setDetail(e.target.value)} />
       </>)}
       <input className="note-input" style={{ marginTop: 8 }} placeholder="Note (what to look at)" value={note} onChange={(e) => setNote(e.target.value)} />
       <button className="wide" style={{ marginTop: 10 }} disabled={!clip} onClick={saveTags}>{clip ? "Done" : `Uploading ${Math.round(pct)}%…`}</button>

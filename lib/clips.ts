@@ -7,9 +7,11 @@ import { METRICS, type MetricKey } from "./numbers";
 export const KEEP_DAYS = 60; // unstarred clips leave the app after this (they stay in the album)
 export const MAX_CLIP_MB = 300;
 
-export type ClipKind = "swing" | "throw" | "fielding" | "run" | "other";
-export const CLIP_KINDS: ClipKind[] = ["swing", "throw", "fielding", "run", "other"];
-export const CLIP_KIND_LABEL: Record<ClipKind, string> = { swing: "Swing", throw: "Throw", fielding: "Fielding", run: "Running", other: "Other" };
+export type ClipKind = "swing" | "throw" | "fielding" | "run" | "workout" | "other" | "reel";
+/** Kinds a person picks for a recorded clip ("reel" is a finished highlight video). */
+export const CLIP_KINDS: ClipKind[] = ["swing", "throw", "fielding", "run", "workout", "other"];
+export const ALL_CLIP_KINDS: ClipKind[] = [...CLIP_KINDS, "reel"];
+export const CLIP_KIND_LABEL: Record<ClipKind, string> = { swing: "Swing", throw: "Throw", fielding: "Fielding", run: "Running", workout: "Workout", other: "Other", reel: "Highlight video" };
 
 export type ClipReview = { observations: string[]; checkWith: string; at: string };
 
@@ -31,6 +33,7 @@ export type Clip = {
   value: number | null; // mph or seconds
   mark: number | null; // seconds — the moment that matters (contact, release); lines up compares and the coach's frames
   note: string;
+  detail?: string | null; // what the set was, e.g. "135 lb × 5" (workout clips)
   starred: boolean;
   highlight: boolean; // shows on her recruiting share page
   keep: boolean; // kept past KEEP_DAYS (starred, highlight, or her best on video for a number)
@@ -45,7 +48,7 @@ export function kindForExercise(id: string | null | undefined): ClipKind {
   if (e.kind === "throws") return "throw";
   if (e.kind === "sprint" || id === "base_running") return "run";
   if (e.tags?.includes("fielding")) return "fielding";
-  return "other";
+  return "workout";
 }
 
 /** The number a clip of this drill most likely counts for. */

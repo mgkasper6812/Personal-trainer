@@ -90,3 +90,15 @@ export async function clipFile(c: Clip) {
   const ext = c.pathname.match(/\.(\w+)$/)?.[1] ?? "mp4";
   return new File([b], `maicie-${c.date}-${c.kind}.${ext}`, { type: c.contentType || b.type });
 }
+
+/** Small stills at given times (for the coach to choose the best seconds of each clip). */
+export async function framesAt(c: Clip, times: number[], width = 320): Promise<{ t: number[]; images: string[] }> {
+  const v = await loadVideo(`${playSrc(c)}&proxy=1`);
+  const d = v.duration || c.duration || 2;
+  const ts = times.filter((t) => t >= 0 && t <= d);
+  const images: string[] = [];
+  for (const t of ts) { await seek(v, t); images.push(frame(v, width, 0.6)); }
+  return { t: ts, images };
+}
+
+export { loadVideo, seek };

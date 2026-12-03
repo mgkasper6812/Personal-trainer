@@ -203,3 +203,11 @@ export const clipReview = (kind: string) => ({
     : ["Head stays level through the frames before contact.", "Contact looks to happen out in front of the front foot.", "She finishes balanced on a firm front side."],
   checkWith: kind === "throw" ? "Is the release point where her coach wants it?" : "Is this the contact point her hitting coach wants for this pitch location?",
 });
+
+export const reelDraft = (clips: { n: number; title: string; duration: number; mark: number | null; number: string; detail: string }[]) => ({
+  segments: clips.map((c) => {
+    const start = c.mark != null ? Math.max(0, c.mark - 1.5) : 0;
+    return { clip: c.n, start, end: Math.min(c.duration, start + 3), slowMo: c.mark != null, label: [c.title === "Untagged clip" ? "" : c.title, c.number || c.detail].filter(Boolean).join(" · ") };
+  }),
+  caption: "Off-season work this week. Swings, arm care and lifts.",
+});

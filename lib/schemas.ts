@@ -295,3 +295,14 @@ export const ClipReviewRead = z.object({
   observations: z.array(z.string()).describe("3–5 plain, neutral observations of what the frames show — positions and timing, not fixes"),
   checkWith: z.string().describe("One line: what to look at with her hitting/position coach, phrased as a question"),
 });
+
+export const ReelDraftRead = z.object({
+  segments: z.array(z.object({
+    clip: z.number().int().describe("Clip number as given (1-based)"),
+    start: z.number().describe("Start time in seconds within that clip"),
+    end: z.number().describe("End time in seconds within that clip (2–5 s after start)"),
+    slowMo: z.boolean().describe("Play this part at half speed (only for the key moment of a swing or throw, and only if the segment is short)"),
+    label: z.string().describe("Short on-screen label: drill or exercise plus the real number or set if given, e.g. 'Tee · 63 mph EV' or 'Trap bar deadlift · 185 lb × 3'. Never a number that wasn't given. For an untagged clip, name the drill or exercise only if the frames make it obvious (e.g. 'Tee work', 'Box jumps'); otherwise leave it empty."),
+  })).describe("One segment per clip worth showing, in the order to show them"),
+  caption: z.string().describe("Post text for X: one or two short plain sentences in her voice, the facts given (class, position, real numbers), at most 2 hashtags. No em dashes, no hype words."),
+});

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { clipFile, grabFrames, shareFile } from "@/lib/clip-client";
-import { CLIP_KINDS, CLIP_KIND_LABEL, KEEP_DAYS, clipTitle, metricsForKind, playSrc, posterSrc, type Clip, type ClipKind } from "@/lib/clips";
+import { ALL_CLIP_KINDS, CLIP_KINDS, CLIP_KIND_LABEL, KEEP_DAYS, clipTitle, metricsForKind, playSrc, posterSrc, type Clip, type ClipKind } from "@/lib/clips";
 import { METRIC_BY_KEY, fmtNum } from "@/lib/numbers";
 import BackButton from "./BackButton";
 import ClipPlayer, { type PlayerHandle } from "./ClipPlayer";
@@ -148,11 +148,12 @@ export default function ClipsPage({ athleteId, canEdit }: { athleteId?: string; 
       ) : (
         <section className="card" style={{ marginTop: 12 }}>
           <RecordButton athleteId={athleteId} link={{}} label="Record a clip" onAdded={() => load()} />
+          <Link href={`/clips/reel${q}`} className="button wide primary" style={{ marginTop: 10 }}>Make a highlight video</Link>
           <p className="small muted" style={{ margin: "8px 0 0" }}>Record from a drill in a workout or practice to tag it automatically. Every clip goes in your shared album; the app keeps them {KEEP_DAYS} days, starred ones for good.</p>
         </section>
       )}
       <div className="chips" style={{ margin: "12px 0" }}>
-        {(["all", "starred", ...CLIP_KINDS] as const).map((k) => <button key={k} className={`chip ${kind === k ? "on" : ""}`} onClick={() => setKind(k)}>{k === "all" ? "All" : k === "starred" ? "★ Kept" : CLIP_KIND_LABEL[k]}</button>)}
+        {(["all", "starred", ...ALL_CLIP_KINDS] as const).map((k) => <button key={k} className={`chip ${kind === k ? "on" : ""}`} onClick={() => setKind(k)}>{k === "all" ? "All" : k === "starred" ? "★ Kept" : CLIP_KIND_LABEL[k]}</button>)}
       </div>
       {!list.length && <p className="muted">No clips yet.</p>}
       {days.map((d) => (

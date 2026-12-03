@@ -312,10 +312,14 @@ function ExerciseCard(props: {
           Pocket Radar{ex.target?.radar ? ` · ${RADAR_LABEL[ex.target.radar]}` : ""} — add readings
         </button>
       )}
-      {(e.kind === "swings" || e.kind === "throws" || e.kind === "sprint" || e.tags.includes("fielding")) && (
-        <RecordButton className="in-card" link={props.clipLink} label="Record a rep"
-          values={ex.sets.map((s) => s.topEV ?? s.topSpeed ?? (e.kind === "sprint" ? s.seconds : undefined)).filter((v): v is number => typeof v === "number")} />
-      )}
+      {(() => {
+        const skill = e.kind === "swings" || e.kind === "throws" || e.kind === "sprint" || e.tags.includes("fielding");
+        return (
+          <RecordButton className="in-card" link={props.clipLink} label={skill ? "Record a rep" : "Record a set"}
+            values={skill ? ex.sets.map((s) => s.topEV ?? s.topSpeed ?? (e.kind === "sprint" ? s.seconds : undefined)).filter((v): v is number => typeof v === "number") : []}
+            details={skill ? [] : ex.sets.filter((s) => s.type !== "warmup" && (s.reps != null || s.weight != null || s.seconds != null || s.distance != null)).map((s) => (e.kind === "weight_reps" && s.weight != null && s.reps != null ? `${s.weight} lb × ${s.reps}` : formatSet(e.kind, s))).filter(Boolean)} />
+        );
+      })()}
       <p className="small muted cue">{ex.target?.notes || e.cue}</p>
       <input className="note-input" placeholder="Add a note" value={ex.notes} onChange={(ev) => props.onNotes(ev.target.value)} />
       <table className="sets">

@@ -1,8 +1,8 @@
 import { head } from "@vercel/blob";
 import { requireUser } from "@/lib/auth";
-import { CLIP_KINDS, CLIP_KIND_LABEL, clipTitle, kindForExercise, metricForExercise, type Clip, type ClipKind } from "@/lib/clips";
+import { ALL_CLIP_KINDS, CLIP_KIND_LABEL, clipTitle, kindForExercise, metricForExercise, type Clip, type ClipKind } from "@/lib/clips";
 import { addClip, blobMode, findClip, getClips, localFile, removeClip, storageReady, updateClip } from "@/lib/clips-data";
-import { reviewClip } from "@/lib/coach";
+import { draftReel, reviewClip } from "@/lib/coach";
 import { isDate } from "@/lib/dates";
 import { EXERCISE_BY_ID } from "@/lib/exercises";
 import { bad, body, dataImages, handle, ok } from "@/lib/http";
@@ -34,12 +34,13 @@ const metricOk = (v: unknown): MetricKey | null => (typeof v === "string" && MET
 /** Only the fields a person can edit. */
 function patchOf(b: Record<string, unknown>): Partial<Clip> {
   const p: Partial<Clip> = {};
-  if (typeof b.kind === "string" && CLIP_KINDS.includes(b.kind as ClipKind)) p.kind = b.kind as ClipKind;
+  if (typeof b.kind === "string" && ALL_CLIP_KINDS.includes(b.kind as ClipKind)) p.kind = b.kind as ClipKind;
   if ("exerciseId" in b) p.exerciseId = typeof b.exerciseId === "string" && EXERCISE_BY_ID.has(b.exerciseId) ? b.exerciseId : null;
   if ("metric" in b) p.metric = metricOk(b.metric);
   if ("value" in b) p.value = num(b.value);
   if ("mark" in b) p.mark = num(b.mark);
   if (typeof b.note === "string") p.note = b.note.slice(0, 500);
+  if ("detail" in b) p.detail = typeof b.detail === "string" && b.detail.trim() ? b.detail.trim().slice(0, 60) : null;
   if (typeof b.starred === "boolean") p.starred = b.starred;
   if (typeof b.highlight === "boolean") p.highlight = b.highlight;
   return p;
@@ -63,7 +64,7 @@ export const POST = handle(async (req) => {
       size = h.size; contentType = h.contentType;
     } else if (!(await localFile(pathname))) return bad("The upload didn't finish — try again.");
     const exerciseId = typeof b.exerciseId === "string" && EXERCISE_BY_ID.has(b.exerciseId) ? b.exerciseId : null;
-    const kind = CLIP_KINDS.includes(b.kind as ClipKind) ? (b.kind as ClipKind) : kindForExercise(exerciseId);
+    const kind = ALL_CLIP_KINDS.includes(b.kind as ClipKind) ? (b.kind as ClipKind) : kindForExercise(exerciseId);
     const poster = typeof b.poster === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.poster) && b.poster.length < 400_000 ? b.poster : null;
     const clip: Clip = {
       id: crypto.randomUUID(), athleteId: athlete.id, by: me.id, createdAt: new Date().toISOString(),
@@ -74,10 +75,14 @@ export const POST = handle(async (req) => {
       sessionId: typeof b.sessionId === "string" ? b.sessionId.slice(0, 80) : null,
       metric: "metric" in b ? metricOk(b.metric) : metricForExercise(exerciseId, kind),
       value: num(b.value), mark: null, note: typeof b.note === "string" ? b.note.slice(0, 500) : "",
-      starred: false, highlight: false, keep: false, expiresAt: null, review: null,
+      detail: typeof b.detail === "string" && b.detail.trim() ? b.detail.trim().slice(0, 60) : null,
+      starred: kind === "reel", // finished highlight videos are kept
+      highlight: false, keep: false, expiresAt: null, review: null,
     };
     return ok({ clip: await addClip(clip, poster) });
   }
+
+  if (b.action === "reelDraft") return ok(await reelDraft(athlete.id, b));
 
   const id = String(b.id ?? "");
   const cur = await findClip(id);
@@ -99,3 +104,46 @@ export const POST = handle(async (req) => {
   }
   return bad("Unknown action");
 });
+
+/** The coach's first cut of a highlight video: which seconds of each clip, in what order, with on-screen labels and an X caption. */
+async function reelDraft(athleteId: string, b: Record<string, unknown>) {
+  const ids = Array.isArray(b.ids) ? b.ids.map(String).slice(0, 10) : [];
+  const all = await getClips(athleteId);
+  const clips = ids.map((id) => all.find((c) => c.id === id)).filter((c): c is Clip => !!c);
+  if (!clips.length) throw new Error("Pick at least one clip.");
+  const frames = (b.frames && typeof b.frames === "object" ? b.frames : {}) as Record<string, { t: number[]; images: unknown }>;
+  const items = clips.map((c, i) => {
+    const f = frames[c.id];
+    const imgs = f ? dataImages(f.images, 3) : [];
+    const times = Array.isArray(f?.t) ? f.t.filter((x) => typeof x === "number").slice(0, imgs.length) : [];
+    return { c, i, imgs, times };
+  });
+  const r = await draftReel(items.map(({ c, i, imgs, times }) => ({
+    n: i + 1, title: untagged(c) ? "Untagged clip" : clipTitle(c), kind: untagged(c) ? "unknown" : CLIP_KIND_LABEL[c.kind], duration: c.duration ?? 6, mark: c.mark,
+    number: clipNumber(c), detail: c.detail ?? "", note: c.note, frameTimes: times, images: imgs,
+  })), String(b.profile ?? "").slice(0, 300));
+  // keep the cut honest: real clips, real times, short segments
+  const segments = r.segments.map((s) => {
+    const it = items[s.clip - 1];
+    if (!it) return null;
+    const d = it.c.duration ?? 6;
+    let start = Math.max(0, Math.min(s.start, d - 0.5));
+    let end = Math.min(d, Math.max(s.end, start + 0.8));
+    if (end - start > 6) end = start + 6;
+    return { clipId: it.c.id, start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100, slowMo: !!s.slowMo, label: s.label.slice(0, 50) };
+  }).filter((s): s is NonNullable<typeof s> => !!s);
+  // any clip the coach skipped goes at the end, around its mark
+  for (const it of items) if (!segments.some((s) => s.clipId === it.c.id)) {
+    const d = it.c.duration ?? 4, m = it.c.mark;
+    const start = m != null ? Math.max(0, m - 1.5) : 0;
+    segments.push({ clipId: it.c.id, start, end: Math.min(d, start + 3.5), slowMo: false, label: [untagged(it.c) ? "" : clipTitle(it.c), clipNumber(it.c) || it.c.detail].filter(Boolean).join(" · ") });
+  }
+  return { segments, caption: r.caption.slice(0, 280) };
+}
+
+const untagged = (c: Clip) => c.kind === "other" && !c.exerciseId;
+
+function clipNumber(c: Clip) {
+  const m = c.metric ? METRIC_BY_KEY.get(c.metric) : null;
+  return m && c.value != null ? `${fmtNum(c.value, m.decimals)} ${m.unit} ${m.short}` : "";
+}
