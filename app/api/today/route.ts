@@ -5,6 +5,7 @@ import { bad, handle, ok } from "@/lib/http";
 import { adjustRoutine, evaluate } from "@/lib/rules";
 import { getPracticeSettings, getSchedule, getSessions } from "@/lib/practice-data";
 import { blocksOn } from "@/lib/schedule";
+import { getSpencer, progress as spencerProgress, sessionPlan } from "@/lib/spencer-data";
 
 export const GET = handle(async (req) => {
   const me = await requireUser();
@@ -24,7 +25,18 @@ export const GET = handle(async (req) => {
   const p = rec?.program;
   const notStarted = !!rec && date < rec.startDate;
   const slot = notStarted ? null : p?.schedule.find((s) => s.dayOfWeek === dow) ?? null;
-  const base = slot?.routineKey ? p!.routines.find((r) => r.key === slot.routineKey) ?? null : null;
+  const base0 = slot?.routineKey ? p!.routines.find((r) => r.key === slot.routineKey) ?? null : null;
+  // Spencer's block (in order, whenever she trains) replaces the old weekday trainer routines
+  const sp = target.role === "athlete" ? await getSpencer(target.id) : null;
+  let spencer: { plan: Awaited<ReturnType<typeof sessionPlan>>; doneToday: boolean; done: number; total: number; sync: string | null; pending: boolean } | null = null;
+  if (sp) {
+    const pr = spencerProgress(sp);
+    const todayIds = workouts.filter((w) => w.date === date).map((w) => w.id);
+    const doneTodayKey = Object.entries(sp.done).find(([, id]) => todayIds.includes(id))?.[0];
+    const show = doneTodayKey ? { week: Number(doneTodayKey[1]), day: Number(doneTodayKey[3]) } : pr.next;
+    spencer = { plan: show ? await sessionPlan(target.id, sp, show.week, show.day) : null, doneToday: !!doneTodayKey, done: pr.done, total: pr.total, sync: sp.sync?.msg ?? null, pending: sp.pending };
+  }
+  const base = sp && base0?.key.startsWith("t-") ? null : base0;
   const readiness = profile ? evaluate(profile, target.name, checkIn, yesterday, base) : null;
   const routine = base && readiness ? adjustRoutine(base, readiness) : base;
   const week = rec ? Math.floor(Math.max(0, daysBetween(rec.startDate, date)) / 7) + 1 : null;
@@ -82,7 +94,7 @@ export const GET = handle(async (req) => {
   const dayBlocks = target.role === "athlete" ? blocksOn(await getSchedule(target.id), date).blocks : [];
 
   return ok({
-    practice, practiceWeek, dayBlocks,
+    practice, practiceWeek, dayBlocks, spencer,
     walked,
     dinner,
     me: { id: me.id, name: me.name, role: me.role },

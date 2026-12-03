@@ -686,3 +686,21 @@ button.menu-row { width: 100%; background: none; border: 0; border-radius: 0; pa
 label.reel-range { flex-direction: row; align-items: center; }
 .reel-range input[type=range] { padding: 0; border: 0; background: none; min-height: 0; height: 28px; }
 .reel-range input[type=range] { accent-color: var(--accent); }
+
+/* Spencer's plan */
+.sp-mini { display: grid; gap: 6px; }
+.sp-mini > div { display: flex; flex-direction: column; gap: 1px; }
+.lg-section { margin: 18px 4px 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
+.plan-line { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.plan-line span { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: var(--card2); color: var(--text); }
+.plan-line span.load { background: var(--soft); color: var(--accent); font-weight: 600; }
+.rir-pick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; font-size: 13px; color: var(--muted); }
+.rir-pick .chip { min-height: 30px; padding: 2px 10px; }
+.sp-grid { display: grid; grid-template-columns: auto repeat(4, 1fr); gap: 6px; align-items: center; font-size: 13px; }
+.sp-grid .cell { text-align: center; padding: 8px 4px; border-radius: 10px; background: var(--card2); color: var(--text); text-decoration: none; }
+.sp-grid .cell.done { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.sp-grid .cell.next { outline: 2px solid var(--accent); font-weight: 700; }
+.sp-ex { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.sp-ex:last-child { border-bottom: 0; }
+.sp-ex button.link { text-align: left; font-weight: 600; }
+.code-box { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 11px; min-height: 140px; }

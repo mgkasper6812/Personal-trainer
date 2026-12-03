@@ -48,6 +48,8 @@ export async function saveWorkout(uid: string, b: Partial<Workout> & { date: str
       restSec: n(e.restSec, 900) ?? 90,
       superset: typeof e.superset === "string" ? e.superset.slice(0, 3) : null,
       sets: (Array.isArray(e.sets) ? e.sets : []).slice(0, 30).map(cleanSet),
+      ...(typeof e.rir === "number" && e.rir >= 0 && e.rir <= 10 ? { rir: Math.round(e.rir) } : {}),
+      ...(typeof e.blockKey === "string" && /^[\w-]{1,80}$/.test(e.blockKey) ? { blockKey: e.blockKey } : {}),
     }));
   const id = typeof b.id === "string" && /^[\w-]{6,64}$/.test(b.id) ? b.id : crypto.randomUUID();
   const endedAt = typeof b.endedAt === "string" && !isNaN(Date.parse(b.endedAt)) ? b.endedAt : new Date().toISOString();

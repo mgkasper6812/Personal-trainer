@@ -51,3 +51,17 @@ export async function addCustomExercises(items: NewExercise[]): Promise<string[]
   if (changed) { await db().set(KEY, list); registerCustomExercises(list); loadedAt = Date.now(); }
   return ids;
 }
+
+export type ExercisePatch = Pick<Exercise, "id"> & Partial<Pick<Exercise, "kind" | "demo" | "cues" | "about" | "draft" | "regions" | "equipment" | "tags" | "cue">>;
+/** Update custom exercises in place (demo, cues, Spencer's meaning). */
+export async function patchCustomExercises(patches: ExercisePatch[]) {
+  const list = (await db().get<Exercise[]>(KEY)) ?? [];
+  let changed = false;
+  for (const p of patches) {
+    const e = list.find((x) => x.id === p.id);
+    if (!e) continue;
+    Object.assign(e, Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)));
+    changed = true;
+  }
+  if (changed) { await db().set(KEY, list); registerCustomExercises(list); loadedAt = Date.now(); }
+}

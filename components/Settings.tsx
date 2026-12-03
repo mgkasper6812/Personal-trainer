@@ -32,6 +32,7 @@ export default function Settings({ name, role, others = [] }: { name: string; ro
         {role === "parent" && <Link href="/family" className="menu-row"><IconUsers /><span>Family &amp; alerts</span><IconChevron size={18} /></Link>}
         <Link href="/progress" className="menu-row"><IconChart /><span>Progress</span><IconChevron size={18} /></Link>
         <Link href="/history" className="menu-row"><IconChart /><span>Workout history</span><IconChevron size={18} /></Link>
+        {(role === "parent" ? others : [null]).map((o) => <Link key={o?.id ?? "me"} href={o ? `/spencer?user=${o.id}` : "/spencer"} className="menu-row"><IconChart /><span>Spencer&rsquo;s plan{o ? ` (${o.name})` : ""}</span><IconChevron size={18} /></Link>)}
         {role === "parent" && <Link href="/me/setup" className="menu-row"><IconUser /><span>Apply a setup code</span><IconChevron size={18} /></Link>}
         <a href="#watch" className="menu-row"><IconWatch /><span>Apple Watch sync</span><IconChevron size={18} /></a>
       </div>

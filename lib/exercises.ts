@@ -21,6 +21,11 @@ export type Exercise = {
   regions: Region[]; // body areas this loads (used by pain rules)
   tags: string[]; // throwing, overhead, hitting, speed, plyo, lower, upper, core, mobility, test
   cue: string;
+  // custom exercises (e.g. from Spencer's sheet) can carry their own demo and cues
+  demo?: import("./exercise-videos").ExerciseVideo | null;
+  cues?: string[];
+  about?: string; // what the trainer's shorthand means
+  draft?: boolean; // our reading until the trainer confirms
 };
 
 const E = (

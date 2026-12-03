@@ -136,6 +136,8 @@ export type LoggedExercise = {
   restSec: number;
   superset: string | null;
   sets: LoggedSet[];
+  rir?: number | null; // reps in reserve on the last hard set (trainer's plan)
+  blockKey?: string; // which exercise in the trainer's sheet this was
 };
 
 export type PR = { exerciseId: string; label: string; value: number; unit: string };

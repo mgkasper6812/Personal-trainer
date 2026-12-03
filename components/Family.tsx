@@ -54,7 +54,7 @@ export default function Family() {
           {m.id !== r.me.id && <OpenSideButton id={m.id} name={m.name} className="wide primary open-side">{`Open ${m.name}'s app →`}</OpenSideButton>}
           {m.id !== r.me.id && (m.hasProgram || m.hasProfile) && (
             <div className="row" style={{ marginTop: 8, gap: 16 }}>
-              <a href={`/today?user=${m.id}`}>Today</a><a href={`/history?user=${m.id}`}>History</a><a href={`/routines?user=${m.id}`}>Program</a>{m.role === "athlete" && <><a href={`/week?athlete=${m.id}`}>Week &amp; practice</a><a href={`/numbers?user=${m.id}`}>Numbers</a><a href={`/clips?user=${m.id}`}>Videos</a></>}
+              <a href={`/today?user=${m.id}`}>Today</a><a href={`/history?user=${m.id}`}>History</a><a href={`/routines?user=${m.id}`}>Program</a>{m.role === "athlete" && <><a href={`/week?athlete=${m.id}`}>Week &amp; practice</a><a href={`/numbers?user=${m.id}`}>Numbers</a><a href={`/spencer?user=${m.id}`}>Spencer</a><a href={`/clips?user=${m.id}`}>Videos</a></>}
             </div>
           )}
         </div>

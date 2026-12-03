@@ -8,7 +8,11 @@ import type { LoggedExercise, LoggedSet } from "./types";
 
 export type Target = { repsMin: number | null; repsMax: number | null; seconds: number | null; minutes: number | null; count: number | null;
   weightLb?: number | null; targetRpe?: number | null; tempo?: string | null; notes?: string | null; radar?: "ev" | "throw" | null };
-export type ActiveExercise = LoggedExercise & { target?: Target; hint?: string; fromShot?: "filled" | "added" };
+export type ActiveExercise = LoggedExercise & { target?: Target; hint?: string; fromShot?: "filled" | "added";
+  // from Spencer's sheet
+  section?: string; // "Block 1"…
+  plan?: { text: string; sets: string[]; rir: string | null; load: string | null; note: string; week: number };
+};
 export type ActiveWorkout = {
   id: string;
   date: string;
@@ -156,13 +160,45 @@ export async function startWorkout(routine: Routine | null, date: string, deload
   window.location.href = "/workout";
 }
 
+/** Start a session from Spencer's plan: his sets and reps for this week, loads worked out, last time's weights filled in. */
+export async function startPlanWorkout(plan: import("./spencer-data").SessionPlan, date: string) {
+  const active = loadActive();
+  if (active && !confirm(`You have "${active.name}" in progress. Discard it and start ${plan.name}?`)) { window.location.href = "/workout"; return; }
+  let stats: Record<string, ExerciseStats> = {};
+  try {
+    const res = await fetch(`/api/exercises/stats?ids=${plan.exercises.map((e) => e.exerciseId).join(",")}`);
+    if (res.ok) stats = (await res.json()).stats;
+  } catch {}
+  const LABEL: Record<string, string> = { warmup: "Warm-up / mobility", plyo: "Jumps & plyos", block1: "Block 1", block2: "Block 2", block3: "Block 3" };
+  const exercises: ActiveExercise[] = plan.exercises.map((p) => {
+    const e = getExercise(p.exerciseId);
+    const kind = e?.kind ?? "reps";
+    const last = stats[p.exerciseId]?.last?.sets.filter((s) => s.type !== "warmup") ?? [];
+    const lastW = last.length ? Math.max(...last.map((s) => s.weight ?? 0)) || undefined : undefined;
+    const sets: LoggedSet[] = (p.sets.length ? p.sets : [{ reps: "", lo: null, hi: null, each: false, amrap: false }]).map((x, i) => ({
+      type: "normal", done: false,
+      weight: kind === "weight_reps" ? p.load.lb ?? last[i]?.weight ?? lastW : undefined,
+    }));
+    const first = p.sets[0];
+    return {
+      exerciseId: p.exerciseId, notes: "", restSec: p.section === "warmup" ? 0 : p.section === "block1" ? 150 : p.section === "plyo" ? 60 : 90, superset: null,
+      sets, blockKey: p.key, rir: null, section: LABEL[p.section] ?? p.section,
+      target: { repsMin: first?.lo ?? null, repsMax: first?.hi ?? null, seconds: null, minutes: null, count: null, notes: p.note || null },
+      plan: { text: p.text, sets: p.sets.map((x) => x.reps), rir: p.rir, load: p.load.label, note: p.note, week: plan.week },
+    };
+  });
+  saveActive({ id: crypto.randomUUID(), date, name: `${plan.name} — ${plan.title}`, routineKey: plan.routineKey, startedAt: "", exercises, restEndsAt: null, restTotal: 0, notes: "" });
+  window.location.href = "/workout";
+}
+
 /** Center Start: resume a workout in progress, else start today's routine, else an empty workout. */
 export async function startToday() {
   const date = localDateStr();
   if (loadActive()) { window.location.href = "/workout"; return; }
   try {
     const r = await fetch(`/api/today?date=${date}`);
-    const d = (await r.json()) as { routine: Routine | null; workoutsToday: unknown[]; program: { weekInfo: { deload: boolean } | null } | null };
+    const d = (await r.json()) as { routine: Routine | null; workoutsToday: unknown[]; program: { weekInfo: { deload: boolean } | null } | null; spencer?: { plan: import("./spencer-data").SessionPlan | null; doneToday: boolean } | null };
+    if (d.spencer?.plan && !d.spencer.doneToday) return startPlanWorkout(d.spencer.plan, date);
     if (d.routine && !d.workoutsToday?.length) return startWorkout(d.routine, date, !!d.program?.weekInfo?.deload);
   } catch {}
   return startWorkout(null, date);

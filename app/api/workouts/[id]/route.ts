@@ -4,6 +4,7 @@ import { cleanWatch, saveWorkout } from "@/lib/workout-save";
 import { withCardio } from "@/lib/cardio";
 import { getExercise } from "@/lib/exercises";
 import { bad, ok } from "@/lib/http";
+import { onWorkoutDeleted } from "@/lib/spencer-data";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -19,7 +20,9 @@ export async function GET(req: Request, { params }: Ctx) {
 export async function DELETE(_req: Request, { params }: Ctx) {
   const me = await requireUser();
   if (me instanceof Response) return me;
-  await deleteWorkout(me.id, (await params).id);
+  const id = (await params).id;
+  await deleteWorkout(me.id, id);
+  await onWorkoutDeleted(me.id, id).catch(() => {});
   return ok({ ok: true });
 }
 

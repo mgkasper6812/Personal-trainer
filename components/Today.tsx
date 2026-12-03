@@ -8,7 +8,8 @@ import { getExercise, type Region } from "@/lib/exercises";
 import { ADULT_SYMPTOMS, ATHLETE_RED_FLAGS, type Readiness } from "@/lib/rules";
 import type { Routine } from "@/lib/schemas";
 import type { CheckIn, EveningLog, WorkoutSummary } from "@/lib/types";
-import { startWorkout } from "@/lib/workout-client";
+import { startPlanWorkout, startWorkout } from "@/lib/workout-client";
+import type { SessionPlan } from "@/lib/spencer-data";
 import { openLog } from "./LogSheet";
 import { IconChat, IconCheck, IconChevron, IconClose, IconPlay } from "./icons";
 import FoodCard, { foodStatus, useFoodView } from "./FoodCard";
@@ -30,6 +31,7 @@ type TodayRes = {
   weekStats: { done: number; planned: number; activeMin: number; eveningsOnPlan: number; eveningsLogged: number };
   date: string; weekday: string; hasProfile: boolean; hasProgram: boolean; profileKind: "adult" | "athlete" | null;
   program: { title: string; week: number; blockWeeks: number; weekInfo: { theme: string; deload: boolean } | null } | null;
+  spencer: { plan: SessionPlan | null; doneToday: boolean; done: number; total: number; sync: string | null; pending: boolean } | null;
   slotNote: string | null; startDate: string | null; routine: Routine | null; baseRoutineKey: string | null; readiness: Readiness | null;
   checkIn: CheckIn | null; evening: EveningLog | null;
   tonight: { tvTime: string; kitchenCloses: string | null; swaps: string[]; plan: unknown } | null;
@@ -125,7 +127,8 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   // ---- what's done, and what's next ----
   const workoutDone = d.workoutsToday.length > 0;
   const preStart = !!d.startDate && date < d.startDate;
-  const hasWorkout = !!d.routine && !preStart;
+  const sp = d.spencer?.plan && !d.spencer.doneToday ? d.spencer.plan : null;
+  const hasWorkout = (!!d.routine && !preStart) || !!sp;
   const fs = foodStatus(food[0]);
   const hour = new Date().getHours();
   const practiceLeft = d.practice.filter((p) => p.status !== "done");
@@ -155,7 +158,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   const rows: Row[] = [
     { id: "checkin", title: "Check in", value: d.checkIn ? STATUS[r?.status ?? "green"] : self ? "30 sec" : "Not yet", state: d.checkIn ? "done" : "todo" },
     { id: "workout", title: "Workout", state: workoutDone ? "done" : hasWorkout ? "todo" : "rest",
-      value: workoutDone ? d.workoutsToday.map((w) => w.name).join(", ") : hasWorkout ? `${d.routine!.name} · ~${d.routine!.estMinutes} min` : preStart ? "Program hasn't started" : d.slotNote ?? "Rest day" },
+      value: workoutDone ? d.workoutsToday.map((w) => w.name).join(", ") : sp ? `Week ${sp.week} · Day ${sp.day} — ${sp.title}` : hasWorkout ? `${d.routine!.name} · ~${d.routine!.estMinutes} min` : preStart ? "Program hasn't started" : d.slotNote ?? "Rest day" },
     ...(d.practice.length ? [{ id: "practice" as const, title: withDad, state: (practiceLeft.length ? "todo" : "done") as Row["state"],
       value: d.practice.map((p) => `${fmtTime(p.start)} · ${LOCATION_SHORT[p.location]}`).join(", ") }] : []),
     ...(adult ? [{ id: "food" as const, title: "Food", value: food[0] ? fs.text : "…", state: fs.state }] : []),
@@ -166,7 +169,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   // Tapping a circle is the quickest way to finish that item; it still only fills once the real thing is logged.
   const quick: Partial<Record<RowId, { label: string; run: () => void }>> = !self ? {} : {
     checkin: { label: d.checkIn ? "Edit check-in" : "Check in now", run: () => setSheet(true) },
-    ...(workoutDone ? {} : { workout: { label: "Log today's workout as already done", run: () => startWorkout(hasWorkout ? d.routine : null, date, !!d.program?.weekInfo?.deload, true) } }),
+    ...(workoutDone ? {} : { workout: { label: "Log today's workout as already done", run: () => (sp ? startPlanWorkout(sp, date) : startWorkout(hasWorkout ? d.routine : null, date, !!d.program?.weekInfo?.deload, true)) } }),
     ...(practiceLeft[0] ? { practice: { label: "Open today's practice", run: () => { window.location.href = `/week?session=${practiceLeft[0].id}${adult ? `&athlete=${practiceLeft[0].athleteId}` : ""}`; } } } : {}),
     ...(adult && isToday ? { food: { label: "Log food", run: () => openLog("food") } } : {}),
     ...(d.tonight ? { tonight: { label: d.walked ? "Undo walk after dinner" : "Mark walk after dinner done", run: () => logWalk(!d.walked) } } : {}),
@@ -223,7 +226,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
       {next === "checkin" && (
         <section className="hero">
           <h2 className="hero-title">Check in</h2>
-          <p className="small muted" style={{ margin: "0 0 14px" }}>30 seconds — sleep, energy, soreness. It sets today&apos;s {hasWorkout ? `${d.routine!.name} ` : "plan "}to how you actually feel.</p>
+          <p className="small muted" style={{ margin: "0 0 14px" }}>30 seconds — sleep, energy, soreness. It sets today&apos;s {hasWorkout && d.routine ? `${d.routine.name} ` : "plan "}to how you actually feel.</p>
           <button className="primary big wide" onClick={() => setSheet(true)}>Check in</button>
           <button className="link small" style={{ display: "block", margin: "10px auto 0" }} onClick={() => { setCiSkip(true); try { sessionStorage.setItem(`ft-ci-skip-${document.documentElement.dataset.uid ?? ""}-${date}`, "1"); } catch {} }}>Skip for now</button>
         </section>
@@ -296,6 +299,7 @@ function PlanCard({ d, date, self }: { d: TodayRes; date: string; self: boolean 
       ))}
     </section>
   );
+  if (d.spencer?.plan) return <SpencerCard d={d} plan={d.spencer.plan} date={date} self={self} />;
   if (d.startDate && date < d.startDate) {
     const days = Math.round((Date.parse(`${d.startDate}T12:00:00`) - Date.parse(`${date}T12:00:00`)) / 86400000);
     return (
@@ -418,5 +422,26 @@ function PracticeCard({ list, self, athlete, date, hero }: { list: TodayRes["pra
         );
       })}
     </div>
+  );
+}
+
+const SECTION_SHORT: Record<string, string> = { warmup: "Warm-up", plyo: "Jumps", block1: "Block 1", block2: "Block 2", block3: "Block 3" };
+function SpencerCard({ d, plan, date, self }: { d: TodayRes; plan: SessionPlan; date: string; self: boolean }) {
+  const groups = Object.entries(plan.exercises.reduce<Record<string, SessionPlan["exercises"]>>((a, e) => { (a[e.section] ??= []).push(e); return a; }, {}));
+  const q = self ? "" : `?user=${d.user.id}`;
+  return (
+    <section className="hero">
+      <div className="eyebrow hero-eyebrow">Spencer · Week {plan.week} · Day {plan.day}{d.spencer ? ` · ${d.spencer.done}/${d.spencer.total} done` : ""}</div>
+      <h2 className="hero-title">{plan.title}</h2>
+      {plan.targets.length > 0 && <p className="small muted" style={{ marginTop: 0 }}>{plan.targets.join(" · ")}</p>}
+      <div className="sp-mini">
+        {groups.map(([sec, list]) => (
+          <div key={sec}><b className="small">{SECTION_SHORT[sec] ?? sec}</b>
+            <span className="small muted">{list.map((e) => e.section === "warmup" ? e.name : `${e.name} ${e.text}`).join(" · ")}</span></div>
+        ))}
+      </div>
+      {self && <button className="primary big wide row" style={{ justifyContent: "center", gap: 8, marginTop: 12 }} onClick={() => startPlanWorkout(plan, date)}><IconPlay size={18} />Start Day {plan.day}</button>}
+      <Link href={`/spencer${q}`} className="small" style={{ display: "block", marginTop: 10 }}>Whole block, demos &amp; sheet sync →</Link>
+    </section>
   );
 }

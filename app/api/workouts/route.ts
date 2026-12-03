@@ -4,6 +4,7 @@ import { isDate } from "@/lib/dates";
 import { bad, body, handle, ok } from "@/lib/http";
 import type { Workout } from "@/lib/types";
 import { saveWorkout } from "@/lib/workout-save";
+import { onWorkoutSaved } from "@/lib/spencer-data";
 
 export const GET = handle(async (req) => {
   const me = await requireUser();
@@ -19,5 +20,8 @@ export const POST = handle(async (req) => {
   if (me instanceof Response) return me;
   const b = await body<Workout>(req);
   if (!isDate(b.date) || !Array.isArray(b.exercises)) return bad("Bad workout");
-  return ok({ workout: await saveWorkout(me.id, b as Workout) });
+  const workout = await saveWorkout(me.id, b as Workout);
+  // Spencer's plan: mark the session done and send her results to his sheet (never blocks the save)
+  const sheet = await onWorkoutSaved(me.id, workout).catch((e) => { console.error("spencer sync", e); return null; });
+  return ok({ workout, sheet });
 });

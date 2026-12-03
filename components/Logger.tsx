@@ -4,7 +4,7 @@ import HeartRateShots from "./HeartRateShots";
 import { IconPlay } from "./icons";
 import { cardioExerciseFor, cardioNotes, cardioSet, isStrengthActivity, type Watch } from "@/lib/cardio";
 import BackButton from "./BackButton";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import type { ExerciseStats } from "@/lib/data";
 import { getExercise } from "@/lib/exercises";
@@ -101,7 +101,8 @@ export default function Logger() {
     if (done) {
       for (const c of columns(e.kind)) {
         if (s[c.key] == null) {
-          const fallback = (prev?.[c.key] as number | undefined) ?? (c.key === "reps" ? ex.target?.repsMax ?? ex.target?.repsMin ?? undefined : undefined);
+          const planReps = c.key === "reps" && ex.plan ? Number((ex.plan.sets[ex.sets.slice(0, si + 1).filter((x) => x.type !== "warmup").length - 1] ?? "").match(/\d+/g)?.map(Number).sort((a, b) => b - a)[0]) || undefined : undefined;
+          const fallback = planReps ?? (prev?.[c.key] as number | undefined) ?? (c.key === "reps" ? ex.target?.repsMax ?? ex.target?.repsMin ?? undefined : undefined);
           if (fallback != null) (patch as Record<string, unknown>)[c.key] = fallback;
         }
       }
@@ -159,7 +160,9 @@ export default function Logger() {
       const body: Partial<Workout> = {
         id: w.id, date: w.date, name: w.name, routineKey: w.routineKey, ...times(),
         notes: w.notes, watch: w.watch,
-        exercises: w.exercises.map(({ target: _t, hint: _h, ...e }) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length),
+        exercises: w.exercises.map(({ target: _t, hint: _h, section: _s, plan: _p, ...e }) => ({ ...e, sets: e.sets.filter((s) => s.done) }))
+          // Spencer's plan: keep skipped exercises (no sets) so his sheet can show "skipped"
+          .filter((e) => e.sets.length || (w.routineKey?.startsWith("sp:") && e.blockKey)),
       };
       const r = await api<{ workout: Workout }>("/api/workouts", { body });
       saveActive(null);
@@ -212,7 +215,10 @@ export default function Logger() {
         </section>
       )}
 
-      {w.exercises.map((ex, ei) => <ExerciseCard key={`${ex.exerciseId}-${ei}`} ex={ex} ei={ei} stats={stats[ex.exerciseId]}
+      {w.exercises.map((ex, ei) => <Fragment key={`${ex.exerciseId}-${ei}`}>
+        {ex.section && ex.section !== w.exercises[ei - 1]?.section && <h3 className="lg-section">{ex.section}</h3>}
+        <ExerciseCard ex={ex} ei={ei} stats={stats[ex.exerciseId]}
+        onRir={(v) => update((x) => ({ ...x, exercises: x.exercises.map((e, i) => i === ei ? { ...e, rir: v } : e) }))}
         menuOpen={menu === ei} setMenu={(o) => setMenu(o ? ei : null)}
         onField={setField} onToggle={toggleDone} onAddSet={addSet} onRemoveSet={removeSet}
         onNotes={(v) => update((x) => ({ ...x, exercises: x.exercises.map((e, i) => i === ei ? { ...e, notes: v } : e) }))}
@@ -223,7 +229,7 @@ export default function Logger() {
         onInfo={() => setInfo(ex.exerciseId)}
         onRadar={() => setRadar(ei)}
         clipLink={{ exerciseId: ex.exerciseId, workoutId: w.id, date: w.date, sessionId: w.routineKey?.startsWith("practice-") ? w.routineKey.slice(9) : null }}
-      />)}
+      /></Fragment>)}
       {radar !== null && w.exercises[radar] && <RadarImport kind={w.exercises[radar].target?.radar ?? radarFor(w.exercises[radar].exerciseId) ?? (getExercise(w.exercises[radar].exerciseId)?.kind === "throws" ? "throw" : "ev")}
         onClose={() => setRadar(null)} onDone={(r, kind) => update((x) => ({ ...x, exercises: x.exercises.map((e, i) => i === radar
           ? { ...e, sets: applyReadings(e.sets, kind, r), notes: [e.notes, radarNote(kind, r)].filter(Boolean).join(" · ") } : e) }))} />}
@@ -236,7 +242,8 @@ export default function Logger() {
           <HeartRateShots value={w.watch} onChange={(v) => update((x) => ({ ...x, watch: v, exercises: applyCardioShot(x.exercises, v) }))} />
         </div>
       </section>}
-      <textarea rows={2} placeholder="Workout notes" value={w.notes} onChange={(e) => update((x) => ({ ...x, notes: e.target.value }))} style={{ marginTop: 12 }} />
+      {w.routineKey?.startsWith("sp:") && <div className="field-label" style={{ marginTop: 12 }}>Reflection for Spencer (goes in his sheet)</div>}
+      <textarea rows={w.routineKey?.startsWith("sp:") ? 3 : 2} placeholder={w.routineKey?.startsWith("sp:") ? "How did it feel? Anything hurt, too easy, too hard?" : "Workout notes"} value={w.notes} onChange={(e) => update((x) => ({ ...x, notes: e.target.value }))} style={{ marginTop: 12 }} />
       <button className="wide danger-text" onClick={discard} style={{ marginTop: 12 }}>Discard workout</button>
 
       {w.restEndsAt && restLeft > -3 && (
@@ -267,6 +274,7 @@ function ExerciseCard(props: {
   onRest: (v: number) => void; onSuperset: (v: string | null) => void; onMove: (d: -1 | 1) => void; onSwap: () => void; onRemove: () => void;
   onInfo: () => void;
   onRadar: () => void;
+  onRir: (v: number | null) => void;
   clipLink: { exerciseId: string; workoutId: string; date: string; sessionId: string | null };
 }) {
   const { ex, ei, stats } = props;
@@ -287,7 +295,7 @@ function ExerciseCard(props: {
             {ex.target?.weightLb ? <span className="w">Start {ex.target.weightLb} lb</span> : null}
             {ex.target?.targetRpe ? <span>RPE {ex.target.targetRpe}</span> : null}
             {ex.target?.tempo ? <span>Tempo {ex.target.tempo}</span> : null}
-            <span>Rest {fmtClock(ex.restSec)}</span>
+            {ex.restSec > 0 && <span>Rest {fmtClock(ex.restSec)}</span>}
           </div>
         </div>
         <button className="link" aria-label="Exercise options" onClick={() => props.setMenu(!props.menuOpen)}>•••</button>
@@ -306,6 +314,18 @@ function ExerciseCard(props: {
           <button className="danger-text" onClick={() => { props.onRemove(); props.setMenu(false); }}>Remove exercise</button>
         </div>
       )}
+      {ex.plan && (
+        <div className="plan-line">
+          {ex.plan.text && <span>Wk {ex.plan.week}: {ex.plan.text}</span>}
+          {ex.plan.rir && <span>RIR {ex.plan.rir}</span>}
+          {ex.plan.load && <span className="load">{ex.plan.load}</span>}
+        </div>
+      )}
+      {ex.plan?.rir && (
+        <div className="rir-pick"><span>Reps left in the tank on your last set:</span>
+          {[0, 1, 2, 3, 4].map((v) => <button key={v} className={`chip ${ex.rir === v ? "on" : ""}`} onClick={() => props.onRir(ex.rir === v ? null : v)}>{v === 4 ? "4+" : v}</button>)}
+        </div>
+      )}
       {ex.hint && <p className="small hint">{ex.hint}</p>}
       {(e.kind === "swings" || e.kind === "throws") && (
         <button className={`radar-btn ${ex.target?.radar ? "on" : ""}`} onClick={() => props.onRadar()}>
@@ -314,6 +334,7 @@ function ExerciseCard(props: {
       )}
       {(() => {
         const skill = e.kind === "swings" || e.kind === "throws" || e.kind === "sprint" || e.tags.includes("fielding");
+        if (ex.section?.startsWith("Warm")) return null;
         return (
           <RecordButton className="in-card" link={props.clipLink} label={skill ? "Record a rep" : "Record a set"}
             values={skill ? ex.sets.map((s) => s.topEV ?? s.topSpeed ?? (e.kind === "sprint" ? s.seconds : undefined)).filter((v): v is number => typeof v === "number") : []}
@@ -337,7 +358,7 @@ function ExerciseCard(props: {
                 {cols.map((c) => (
                   <td key={c.key}>
                     <NumberInput className="cell" decimals={c.key === "seconds" && e.kind === "sprint" ? 2 : c.key === "weight" || c.key === "topSpeed" || c.key === "topEV" || c.key === "minutes" ? 1 : 0}
-                      placeholder={c.key === "reps" ? String(ex.target?.repsMax ?? ex.target?.repsMin ?? (prev?.reps ?? "")) : prev?.[c.key] != null ? String(prev[c.key]) : ""}
+                      placeholder={c.key === "reps" ? (ex.plan ? (ex.plan.sets[isWarm ? -1 : ni - 1] ?? "") : String(ex.target?.repsMax ?? ex.target?.repsMin ?? (prev?.reps ?? ""))) : prev?.[c.key] != null ? String(prev[c.key]) : ""}
                       value={s[c.key] as number | undefined}
                       onChange={(v) => props.onField(ei, si, { [c.key]: v ?? undefined })} />
                   </td>

@@ -8,7 +8,8 @@ import { IconClose, IconPlay } from "./icons";
 
 /** Demo video that plays inline in the app (privacy-enhanced YouTube player, loaded only when tapped). */
 export function DemoVideo({ id }: { id: string }) {
-  const v = EXERCISE_VIDEOS[id];
+  const e = getExercise(id);
+  const v = e?.demo ?? EXERCISE_VIDEOS[id];
   const [play, setPlay] = useState(false);
   if (!v) return null;
   return (
@@ -66,6 +67,12 @@ export function ExerciseSheet({ id, onClose, extra }: { id: string; onClose: () 
         </div>
         {extra}
         <DemoVideo id={id} />
+        {(e.about || e.cues?.length) && (
+          <div className="guide">
+            {e.about && <p className={`small ${e.draft ? "why" : "muted"}`}>{e.draft && <b>Draft — Spencer to confirm: </b>}{e.about}</p>}
+            {e.cues?.length ? <><h3>Cues</h3><ul>{e.cues.map((x) => <li key={x}>{x}</li>)}</ul></> : null}
+          </div>
+        )}
         <ExerciseGuideView id={id} />
       </div>
     </div>
