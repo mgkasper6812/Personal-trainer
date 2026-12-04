@@ -66,6 +66,21 @@ export default function Train({ d, today, load, setMonday, err }: { d: WeekRes; 
             })}
           </div>
         </div>
+        {items && !items.some((y) => y.type === "sp") && (() => {
+          const sp = d.spencer;
+          const msg = !sp
+            ? (d.viewing ? "Spencer's sheet isn't connected yet, so his home sessions can't be pencilled in." : "No program from Spencer yet. Dad connects his sheet.")
+            : sp.next == null ? `${sp.title} is finished — every session done.`
+            : sp.startDate && sp.startDate > sunday ? `Spencer's home sessions start ${new Date(`${sp.startDate}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}.`
+            : "No room left this week for Spencer's sessions — the rest start next week.";
+          return (
+            <div className="card sp-hint">
+              <span className="small">{msg}</span>
+              {!sp && d.viewing && <Link href="/spencer" className="small">Connect Spencer&rsquo;s sheet ›</Link>}
+              {sp && <Link href="/week?tab=program" onClick={() => setSeg("program")} className="small">Program ›</Link>}
+            </div>
+          );
+        })()}
         {d.viewing && <PlanPractices d={d} today={today} load={reload} />}
         {!items ? <p className="muted"><span className="spinner" />Loading…</p> : (
           <section className="ag-list">

@@ -839,3 +839,4 @@ label.reel-range { flex-direction: row; align-items: center; }
 .se-ctl .se-val, .se-ctl input { flex: 1; min-width: 0; text-align: center; font-size: 26px; font-weight: 700; min-height: 52px; }
 .se-ctl > :not(button) { flex: 1; min-width: 0; }
 .se-ctl input { width: 100%; }
+.sp-hint { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 12px 14px; }

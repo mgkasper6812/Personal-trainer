@@ -24,7 +24,7 @@ export type WeekRes = {
   athlete: { id: string; name: string }; parent: { id: string; name: string } | null;
   monday: string; days: Day[]; settings: PracticeSettings; sessions: Session[]; suggestions: Suggestion[];
   hasSchedule: boolean; parentHasSchedule: boolean;
-  spencer: { title: string; done: number; total: number; next: { week: number; day: number; title: string } | null } | null;
+  spencer: { title: string; done: number; total: number; next: { week: number; day: number; title: string } | null; startDate?: string | null } | null;
   trainer: { title: string; notes: string; importedAt: string; sheetUrl: string | null; days: { dow: number; name: string }[] } | null;
 };
 

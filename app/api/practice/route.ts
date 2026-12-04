@@ -12,7 +12,7 @@ import {
 } from "@/lib/schedule";
 import type { Routine } from "@/lib/schemas";
 import { radarFor } from "@/lib/radar";
-import { getSpencer, progress as spProgress, weekSlots } from "@/lib/spencer-data";
+import { getSpencer, progress as spProgress, startOf, weekSlots } from "@/lib/spencer-data";
 
 export const maxDuration = 120;
 
@@ -62,7 +62,7 @@ async function weekView(athleteId: string, parentId: string | null, monday: stri
     athlete: (d) => blocksOn(aSched, d).blocks, parent: (d) => blocksOn(pSched, d).blocks }).slice(0, 5);
   return { days, settings, sessions, suggestions, hasSchedule: aSched.usual.some((d) => d.length) || Object.keys(aSched.overrides).length > 0,
     parentHasSchedule: !!pSched && (pSched.usual.some((d) => d.length) || Object.keys(pSched.overrides).length > 0),
-    spencer: sp ? { title: sp.block.title, done: spProgress(sp).done, total: spProgress(sp).total, next: spProgress(sp).next } : null,
+    spencer: sp ? { title: sp.block.title, done: spProgress(sp).done, total: spProgress(sp).total, next: spProgress(sp).next, startDate: startOf(sp) } : null,
     trainer: sp ? null : trainer ? { title: trainer.title, notes: trainer.notes, importedAt: trainer.importedAt, sheetUrl: trainer.sheetUrl,
       days: trainer.days.map((d) => ({ dow: d.dayOfWeek, name: trainer.routines.find((r) => r.key === d.routineKey)?.name ?? "" })) } : null };
 }
