@@ -39,6 +39,7 @@ async function view(rec: SpencerRecord | null, athleteId: string, parent: boolea
     ...(parent ? {
       unclear: rec.block.unclear,
       script: appsScript(rec.secret),
+      scriptStandalone: appsScript(rec.secret, rec.sheetId),
       summary: summaryFor(rec),
       drafts: [...new Set(Object.values(rec.exerciseIds))].map((id) => getExercise(id)).filter((e) => e && (e.draft || e.demo?.channel === "Spencer"))
         .map((e) => ({ id: e!.id, name: e!.name, about: e!.about ?? "", draft: !!e!.draft, his: e!.demo?.channel === "Spencer" })),

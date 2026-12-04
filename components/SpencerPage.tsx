@@ -17,7 +17,7 @@ type Data = {
   changes?: { at: string; items: string[] }[];
   nextBlock?: { tab: string; title: string } | null;
   loads?: { benchMax?: number | null; squatMax?: number | null; bodyweightLb?: number | null };
-  unclear?: string[]; script?: string; summary?: string;
+  unclear?: string[]; script?: string; scriptStandalone?: string; summary?: string;
   drafts?: { id: string; name: string; about: string; draft: boolean; his: boolean }[];
 };
 const SECTION: Record<string, string> = { warmup: "Warm-up / mobility", plyo: "Jumps & plyos", block1: "Block 1", block2: "Block 2", block3: "Block 3" };
@@ -131,6 +131,7 @@ function ImportCard({ onImport, busy, initial = "" }: { onImport: (url: string) 
 
 function Setup({ d, busy, act }: { d: Data; busy: string; act: (a: string, x?: Record<string, unknown>, l?: string) => void }) {
   const [scriptUrl, setScriptUrl] = useState("");
+  const [alt, setAlt] = useState(false);
   const [loads, setLoads] = useState({ benchMax: d.loads?.benchMax ?? null, squatMax: d.loads?.squatMax ?? null, bodyweightLb: d.loads?.bodyweightLb ?? null });
   const [video, setVideo] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState("");
@@ -147,8 +148,17 @@ function Setup({ d, busy, act }: { d: Data; busy: string; act: (a: string, x?: R
         <li><b>Deploy → New deployment</b> → gear icon → <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Click <b>Deploy</b> and allow access (Advanced → Go to project if Google warns).</li>
         <li>Copy the <b>Web app URL</b> (ends in /exec) and paste it here.</li>
       </ol>
-      <textarea className="code-box" readOnly value={d.script} onFocus={(e) => e.currentTarget.select()} />
-      <button className="link small" onClick={() => copy("script", d.script ?? "")}>{copied === "script" ? "Copied ✓" : "Copy the script"}</button>
+      <textarea className="code-box" readOnly value={alt ? d.scriptStandalone : d.script} onFocus={(e) => e.currentTarget.select()} />
+      <button className="link small" onClick={() => copy("script", (alt ? d.scriptStandalone : d.script) ?? "")}>{copied === "script" ? "Copied ✓" : "Copy the script"}</button>
+      <details className="small" style={{ margin: "8px 0" }} open={alt} onToggle={(e) => setAlt((e.target as HTMLDetailsElement).open)}>
+        <summary><b>Apps Script says &ldquo;page not found&rdquo;?</b></summary>
+        <ul style={{ paddingLeft: 18 }}>
+          <li>Several Google accounts signed in? Open the sheet in a <b>private window</b> signed in only with the account that can edit it.</li>
+          <li>On a phone? It only works in a computer browser.</li>
+          <li>A green <b>.XLSX</b> tag by the title? It&rsquo;s an Excel file: <b>File → Save as Google Sheets</b>, then send us the new link.</li>
+          <li>Or skip the menu: go to <b>script.google.com</b> → <b>New project</b>, paste this version of the script (it points at Spencer&rsquo;s sheet by its ID; the box above now shows it), then do steps 3–4. Google will ask to let it see and edit your spreadsheets — that&rsquo;s so it can write into his.</li>
+        </ul>
+      </details>
       <p className="small muted">The script has a private key, so only this app can use it. It writes only into empty result cells (or ones it filled), and puts her notes under Spencer&rsquo;s text — never over it.</p>
       <input className="note-input" placeholder="https://script.google.com/macros/s/…/exec" value={scriptUrl} onChange={(e) => setScriptUrl(e.target.value)} />
       <button className="wide primary" style={{ marginTop: 8 }} disabled={!scriptUrl || !!busy} onClick={() => act("connect", { scriptUrl }, "Connecting…")}>{busy === "Connecting…" ? "Connecting…" : d.scriptConnected ? "Update the link" : "Connect"}</button>

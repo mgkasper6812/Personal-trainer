@@ -394,7 +394,9 @@ export async function nightly(today: string) {
 
 // ---------- the script Dad pastes into the sheet
 
-export function appsScript(secret: string) {
+/** The script; with a sheet id it's the standalone version (made at script.google.com, pointed at his sheet by id). */
+export function appsScript(secret: string, sheetId?: string) {
+  const open = sheetId ? `SpreadsheetApp.openById("${sheetId}")` : "SpreadsheetApp.getActive()";
   return `// Family Trainer → Spencer's sheet. Lets the app read this sheet and fill in Maicie's results.
 // It only writes into empty cells (or cells it filled before), and adds her notes UNDER any text already there.
 const KEY = "${secret}";
@@ -402,7 +404,7 @@ const MARK = "— Maicie (app):";
 
 function doGet(e) {
   if (!e || !e.parameter || e.parameter.key !== KEY) return out({ error: "bad key" });
-  const ss = SpreadsheetApp.getActive();
+  const ss = ${open};
   return out({ title: ss.getName(), tabs: ss.getSheets().map(function (sh) {
     const r = sh.getDataRange();
     return { name: sh.getName(), gid: sh.getSheetId(), values: r.getDisplayValues(), merges: r.getMergedRanges().map(function (m) { return m.getA1Notation(); }) };
@@ -412,7 +414,7 @@ function doGet(e) {
 function doPost(e) {
   const b = JSON.parse(e.postData.contents);
   if (b.key !== KEY) return out({ error: "bad key" });
-  const ss = SpreadsheetApp.getActive();
+  const ss = ${open};
   const sh = ss.getSheets().filter(function (s) { return s.getSheetId() === b.gid || s.getName() === b.tab; })[0];
   if (!sh) return out({ error: "tab not found: " + b.tab });
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
