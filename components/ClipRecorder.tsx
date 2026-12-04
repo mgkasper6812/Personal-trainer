@@ -8,7 +8,7 @@ import { Sheet } from "./ScheduleEditor";
 import { IconCamera } from "./icons";
 import { NumberInput } from "./ui";
 
-export type ClipLink = { exerciseId?: string | null; workoutId?: string | null; sessionId?: string | null; kind?: ClipKind; date?: string };
+export type ClipLink = { exerciseId?: string | null; workoutId?: string | null; sessionId?: string | null; kind?: ClipKind; date?: string; note?: string };
 
 /**
  * Record (opens the phone's camera — slow-mo works) or pick from Photos, then upload and tag.
@@ -43,7 +43,7 @@ function UploadSheet({ file, athleteId, link, values, details, onClose, onAdded 
   const [kind, setKind] = useState<ClipKind>(kind0);
   const [metric, setMetric] = useState<MetricKey | null>(metricForExercise(link.exerciseId, kind0));
   const [value, setValue] = useState<number | null>(null);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(link.note ?? "");
   const [detail, setDetail] = useState(details.length ? details[details.length - 1] : "");
   const [shared, setShared] = useState(false);
   const started = useRef(false);
@@ -56,7 +56,7 @@ function UploadSheet({ file, athleteId, link, values, details, onClose, onAdded 
         const [pathname, meta] = await Promise.all([uploadVideo(file, setPct), posterAndDuration(file)]);
         const r = await api<{ clip: Clip }>(`/api/clips${q}`, { body: {
           action: "add", pathname, contentType: file.type, size: file.size, ...meta, kind: kind0, metric,
-          exerciseId: link.exerciseId ?? null, workoutId: link.workoutId ?? null, sessionId: link.sessionId ?? null, date: link.date ?? localDate(),
+          note: link.note ?? "", exerciseId: link.exerciseId ?? null, workoutId: link.workoutId ?? null, sessionId: link.sessionId ?? null, date: link.date ?? localDate(),
         } });
         setClip(r.clip); onAdded?.(r.clip);
       } catch (e) { setErr((e as Error).message); }

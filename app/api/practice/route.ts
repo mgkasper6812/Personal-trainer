@@ -97,6 +97,11 @@ export const POST = handle(async (req) => {
   const { athlete } = c;
   const b = await body<{ action: string; id: string; date: string; start: string; minutes: number; location: Location; focus: string[]; plan: Routine | null;
     notes: string; status: Session["status"]; recap: Partial<Recap>; settings: Partial<PracticeSettings>; drill: { name: string; kind: string; category: string; cue: string; equipment: string[] }; today: string }>(req);
+  // Dad plans practices; on her side they're read-only (she can start one, record it, and rate it)
+  if (c.me.role !== "parent") {
+    if (b.action !== "update") return bad("Dad plans practices — ask him to change this one.", 403);
+    for (const k of ["start", "minutes", "location", "focus", "plan", "notes", "status"] as const) delete (b as Record<string, unknown>)[k];
+  }
 
   if (b.action === "settings") {
     const cur = await getPracticeSettings(athlete.id);

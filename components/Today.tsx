@@ -9,6 +9,7 @@ import { ADULT_SYMPTOMS, ATHLETE_RED_FLAGS, type Readiness } from "@/lib/rules";
 import type { Routine } from "@/lib/schemas";
 import type { CheckIn, EveningLog, WorkoutSummary } from "@/lib/types";
 import { startPlanWorkout, startWorkout } from "@/lib/workout-client";
+import RecordButton from "./ClipRecorder";
 import type { SessionPlan } from "@/lib/spencer-data";
 import { openLog } from "./LogSheet";
 import { IconChat, IconCheck, IconChevron, IconClose, IconPlay } from "./icons";
@@ -220,6 +221,13 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
       {d.dayBlocks.length > 0 && (
         <Link href="/week" className="day-blocks">{d.dayBlocks.map((b, i) => <span key={i} className={`wchip k-${b.kind}`}>{blockText(b)}</span>)}</Link>
       )}
+      {d.dayBlocks.filter((b) => b.kind === "trainer").map((b, i) => (
+        <section key={`gym${i}`} className="card gym-card">
+          <div className="row between"><b>{b.label || "Gym with Spencer"}</b><span className="small muted">{fmtTime(b.start)}–{fmtTime(b.end)}</span></div>
+          <p className="small muted" style={{ margin: "4px 0 8px" }}>Record a lift or drill — it&rsquo;s saved to {self ? "your" : "her"} Videos (and the shared album if you want).</p>
+          <RecordButton athleteId={self ? undefined : d.user.id} link={{ kind: "workout", date, note: b.label || "Gym with Spencer" }} label="Record a clip" />
+        </section>
+      ))}
       {r?.urgent && <div className="card urgent"><b>Stop.</b> {r.urgent}</div>}
 
       {next && <div className="section-label">{next === "done" ? "Today" : "Up next"}</div>}

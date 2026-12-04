@@ -11,6 +11,8 @@ import {
 import { blockText, DayEditor, ShiftReader, Sheet, UsualWeekEditor } from "./ScheduleEditor";
 import SessionEditor, { DrillLibrary } from "./PracticeSession";
 import TrainerImport from "./TrainerImport";
+import RecordButton from "./ClipRecorder";
+import CalendarLink from "./CalendarLink";
 import { Chips, Stepper } from "./ui";
 
 type Slot = { key: string; week: number; day: number; title: string; lower: boolean; date: string; done: boolean; moved: boolean };
@@ -53,6 +55,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
   if (!d) return <main><BackButton fallback="/today" />{err ? <p className="error">{err}</p> : <p className="muted"><span className="spinner" />Loading…</p>}</main>;
 
   const dad = d.me.role === "parent";
+  if (!dad) return <AthleteWeek d={d} today={today} load={load} setMonday={setMonday} err={err} />;
   const her = d.athlete.name;
   const dadName = dad ? "you" : d.parent?.name ?? "Dad";
   const planned = d.sessions.filter((s) => s.status !== "skipped");
@@ -183,13 +186,15 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
         </>)}
       </section>
 
+      <CalendarLink athleteId={d.athlete.id} dad />
+
       {/* ---- Sheets ---- */}
       {sheet?.k === "usual" && <UsualWeekEditor user={sheet.parent ? d.me.id : d.athlete.id} name={her} parent={sheet.parent} onClose={() => setSheet(null)} onSaved={load} />}
       {sheet?.k === "day" && (() => { const x = d.days.find((y) => y.date === sheet.date)!; return (
         <DayEditor user={d.athlete.id} name={her} date={x.date} blocks={x.athlete} changed={x.athleteChanged} onClose={() => setSheet(null)} onSaved={load} />); })()}
       {sheet?.k === "shifts" && <ShiftReader user={d.athlete.id} name={dad ? her : "your"} weekStart={d.monday} onClose={() => setSheet(null)} onSaved={load} />}
       {sheet?.k === "trainer" && <TrainerImport athleteId={d.athlete.id} name={her} initialUrl={d.trainer?.sheetUrl} sync={sheet.sync} onClose={() => setSheet(null)} onSaved={load} />}
-      {sheet?.k === "session" && <SessionEditor key={sheet.s.id} athleteId={d.athlete.id} initial={sheet.s} canStart={!dad} onClose={() => setSheet(null)} onChanged={load} />}
+      {sheet?.k === "session" && <SessionEditor key={sheet.s.id} athleteId={d.athlete.id} initial={sheet.s} canStart={!dad} readOnly={!dad} onClose={() => setSheet(null)} onChanged={load} />}
       {sheet?.k === "drills" && <DrillLibrary athleteId={d.athlete.id} onClose={() => setSheet(null)} />}
       {sheet?.k === "settings" && <PracticeSettingsSheet athleteId={d.athlete.id} s={d.settings} dadName={dadName} onClose={() => setSheet(null)} onSaved={load} />}
       {sheet?.k === "move" && <MoveSheet slot={sheet.slot} days={d.days} today={today} athleteId={d.athlete.id} onClose={() => setSheet(null)} onSaved={load} />}
@@ -270,5 +275,78 @@ function MoveSheet({ slot, days, today, athleteId, onClose, onSaved }: { slot: S
       {slot.moved && <button className="wide" disabled={busy} onClick={() => move(null)}>Back to the suggested day</button>}
       <Link href="/spencer" className="small" style={{ display: "block", marginTop: 10 }}>See the session →</Link>
     </Sheet>
+  );
+}
+
+// ---------- her view: one list, day by day; practices with Dad are read-only
+
+const KIND_TITLE: Record<string, string> = { school: "School", work: "Work", trainer: "Gym with Spencer", team: "Team practice", lesson: "Lesson", busy: "Busy" };
+type Item = { sort: string; time: string; title: string; sub?: string; cls: string; onClick?: () => void; extra?: React.ReactNode; done?: boolean };
+
+function AthleteWeek({ d, today, load, setMonday, err }: { d: WeekRes; today: string; load: () => void; setMonday: (m: string) => void; err: string }) {
+  const [sheet, setSheet] = useState<null | { k: "session"; s: Session } | { k: "move"; slot: Slot } | { k: "usual" } | { k: "day"; date: string }>(null);
+  const weekLabel = `${shortDate(d.monday)} – ${shortDate(addDaysLocal(d.monday, 6))}`;
+  const thisWeek = d.monday <= today && today <= addDaysLocal(d.monday, 6);
+  useEffect(() => { if (thisWeek) setTimeout(() => document.getElementById(`day-${today}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 150); }, [thisWeek, today]);
+
+  const itemsFor = (x: Day): Item[] => {
+    const past = x.date < today;
+    const items: Item[] = x.athlete.map((b) => ({
+      sort: b.start, time: fmtRange(b), title: b.kind === "trainer" ? b.label || KIND_TITLE.trainer : b.label && b.kind !== "school" ? b.label : KIND_TITLE[b.kind] ?? b.kind, cls: `k-${b.kind}`,
+      extra: b.kind === "trainer" && x.date <= today
+        ? <RecordButton athleteId={d.athlete.id} link={{ kind: "workout", date: x.date, note: b.label || "Gym with Spencer" }} label="Record a clip" className="in-card" /> : undefined,
+    }));
+    for (const sl of x.spencer) items.push({
+      sort: "99", time: "", title: `Spencer at home · Wk ${sl.week} Day ${sl.day}`, sub: `${sl.lower ? "Lower" : "Upper"}${sl.done ? " · done ✓" : sl.moved ? " · moved" : past ? "" : " · tap to move"}`,
+      cls: "k-workout", done: sl.done, onClick: sl.done ? () => (window.location.href = "/spencer") : () => setSheet({ k: "move", slot: sl }),
+    });
+    for (const s of d.sessions.filter((y) => y.date === x.date && y.status !== "skipped")) items.push({
+      sort: s.start, time: fmtTime(s.start), title: `Practice with Dad · ${LOCATION_SHORT[s.location]}`,
+      sub: `${s.minutes} min${s.plan?.exercises.length ? ` · ${s.plan.exercises.length} drills` : ""}${s.status === "done" ? " · done ✓" : ""}`, cls: "k-practice", done: s.status === "done",
+      onClick: () => setSheet({ k: "session", s }),
+    });
+    return items.sort((a, b) => a.sort.localeCompare(b.sort));
+  };
+
+  return (
+    <main className="week-page">
+      <BackButton fallback="/today" />
+      <header className="row between" style={{ marginTop: 6 }}>
+        <div><div className="eyebrow">{thisWeek ? "This week" : "Week of"}</div><h1 style={{ margin: "2px 0 0" }}>My week</h1></div>
+        <div className="row week-nav" style={{ gap: 4 }}>
+          <button aria-label="Previous week" onClick={() => setMonday(addDaysLocal(d.monday, -7))}>‹</button>
+          <span className="small">{weekLabel}</span>
+          <button aria-label="Next week" onClick={() => setMonday(addDaysLocal(d.monday, 7))}>›</button>
+        </div>
+      </header>
+      {err && <p className="error">{err}</p>}
+      <section className="aw-list">
+        {d.days.map((x) => {
+          const items = itemsFor(x);
+          return (
+            <div key={x.date} id={`day-${x.date}`} className={`aw-day ${x.date === today ? "today" : ""} ${x.date < today ? "past" : ""}`}>
+              <div className="aw-head"><b>{DAY_SHORT[DOW(x.date)]}</b><span className="small muted">{shortDate(x.date)}{x.date === today ? " · today" : ""}</span></div>
+              {items.length ? items.map((it, i) => (
+                <div key={i} className={`aw-item ${it.cls} ${it.done ? "done" : ""}`}>
+                  {it.onClick
+                    ? <button className="aw-main" onClick={it.onClick}><span className="aw-time">{it.time}</span><span className="aw-title">{it.title}{it.sub && <small>{it.sub}</small>}</span><span className="aw-chev">›</span></button>
+                    : <div className="aw-main"><span className="aw-time">{it.time}</span><span className="aw-title">{it.title}{it.sub && <small>{it.sub}</small>}</span></div>}
+                  {it.extra}
+                </div>
+              )) : <p className="small muted" style={{ margin: "4px 0 0" }}>Free</p>}
+            </div>
+          );
+        })}
+      </section>
+      <div className="row" style={{ gap: 8, margin: "12px 0" }}>
+        <button className="small" style={{ flex: 1 }} onClick={() => setSheet({ k: "usual" })}>Edit my usual schedule</button>
+        <Link href="/spencer" className="button small" style={{ flex: 1, textAlign: "center" }}>Spencer&rsquo;s plan</Link>
+      </div>
+      <CalendarLink athleteId={d.athlete.id} dad={false} />
+      <p className="small muted">Practices with Dad are planned by Dad. Spencer&rsquo;s home sessions are pencilled in around school and the gym — tap one to move it.</p>
+      {sheet?.k === "session" && <SessionEditor key={sheet.s.id} athleteId={d.athlete.id} initial={sheet.s} canStart readOnly onClose={() => setSheet(null)} onChanged={load} />}
+      {sheet?.k === "move" && <MoveSheet slot={sheet.slot} days={d.days} today={today} athleteId={d.athlete.id} onClose={() => setSheet(null)} onSaved={load} />}
+      {sheet?.k === "usual" && <UsualWeekEditor user={d.athlete.id} name={d.athlete.name} parent={false} onClose={() => setSheet(null)} onSaved={load} />}
+    </main>
   );
 }

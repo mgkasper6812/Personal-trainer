@@ -5,7 +5,7 @@ import type { Clip } from "@/lib/clips";
 import { useMemo, useState } from "react";
 import { api } from "@/lib/client";
 import { EXERCISES, getExercise, isCustomId, registerCustomExercises, type Exercise } from "@/lib/exercises";
-import { FOCUSES, LOCATION_LABEL, LOCATIONS, sessionTitle, type Location, type Session } from "@/lib/schedule";
+import { fmtTime, FOCUSES, LOCATION_LABEL, LOCATIONS, sessionTitle, type Location, type Session } from "@/lib/schedule";
 import { startWorkout } from "@/lib/workout-client";
 import { ExerciseListEditor, newTarget } from "./RoutineEditor";
 import { Sheet } from "./ScheduleEditor";
@@ -88,7 +88,49 @@ export function DrillLibrary({ athleteId, onAdd, onClose, added = [] }: { athlet
 }
 
 /** One practice session: when, where, what to work on, and the drill plan. */
-export default function SessionEditor({ athleteId, initial, canStart, onClose, onChanged }: {
+export default function SessionEditor({ athleteId, initial, canStart, readOnly = false, onClose, onChanged }: {
+  athleteId: string; initial: Session; canStart: boolean; readOnly?: boolean; onClose: () => void; onChanged: () => void;
+}) {
+  if (readOnly) return <SessionView athleteId={athleteId} initial={initial} canStart={canStart} onClose={onClose} onChanged={onChanged} />;
+  return <SessionEdit athleteId={athleteId} initial={initial} canStart={canStart} onClose={onClose} onChanged={onChanged} />;
+}
+
+/** Her view of a practice Dad planned: what, where, the drills — read-only. She can start it, record it and rate it. */
+function SessionView({ athleteId, initial, canStart, onClose, onChanged }: { athleteId: string; initial: Session; canStart: boolean; onClose: () => void; onChanged: () => void }) {
+  const [s, setS] = useState<Session>(initial);
+  const plan = s.plan;
+  const dateLabel = new Date(`${s.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+  const end = (() => { const [h, m] = s.start.split(":").map(Number); const t = h * 60 + m + s.minutes; return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; })();
+  return (
+    <Sheet title={`Practice with Dad · ${dateLabel}`} onClose={onClose}>
+      <p style={{ margin: "0 0 4px" }}><b>{fmtTime(s.start)}–{fmtTime(end)}</b> · {LOCATION_LABEL[s.location]}</p>
+      {s.focus.length > 0 && <p className="small muted" style={{ margin: 0 }}>Working on: {s.focus.join(", ")}</p>}
+      {s.status !== "planned" && <span className={`pill ${s.status === "done" ? "green" : ""}`} style={{ marginTop: 6 }}>{s.status === "done" ? "Done" : "Skipped"}</span>}
+      <h3 style={{ margin: "14px 0 4px" }}>{plan?.name || "Drill plan"}</h3>
+      {plan?.purpose && <p className="small muted" style={{ marginTop: 0 }}>{plan.purpose}</p>}
+      {plan?.exercises.length ? (
+        <ol className="small" style={{ paddingLeft: 18, margin: "4px 0" }}>
+          {plan.exercises.map((e, i) => {
+            const x = getExercise(e.exerciseId);
+            const amount = [e.sets && !(e.seconds && e.seconds >= 60) ? `${e.sets}×` : "", e.count ?? e.repsMax ?? e.repsMin ?? (e.seconds ? (e.seconds >= 60 ? `${Math.round(e.seconds / 60)} min` : `${e.seconds}s`) : e.minutes ? `${e.minutes} min` : "")].join("");
+            return <li key={e.exerciseId + i}><b>{x?.name ?? e.exerciseId}</b>{amount ? ` · ${amount}` : ""}{e.notes ? <span className="muted"> — {e.notes}</span> : null}</li>;
+          })}
+        </ol>
+      ) : <p className="small muted">Dad hasn&rsquo;t added drills yet.</p>}
+      {s.notes && <p className="small"><b>Dad&rsquo;s notes:</b> {s.notes}</p>}
+      {canStart && plan && plan.exercises.length > 0 && s.status === "planned" && (
+        <button className="primary wide" style={{ marginTop: 8 }} onClick={() => startWorkout({ ...plan, key: `practice-${s.id}`, name: plan.name || sessionTitle(s), estMinutes: s.minutes }, s.date)}>Start this practice</button>
+      )}
+      <SessionClips athleteId={athleteId} session={s} />
+      {(s.status === "done" || s.date <= localDate()) && s.status !== "skipped" && (
+        <RecapForm athleteId={athleteId} session={s} mine={canStart} onSaved={(x) => { setS((cur) => ({ ...cur, status: x.status, recap: x.recap })); onChanged(); }} />
+      )}
+      <p className="small muted" style={{ marginTop: 12 }}>Need a different time? Ask Dad — he plans practices.</p>
+    </Sheet>
+  );
+}
+
+function SessionEdit({ athleteId, initial, canStart, onClose, onChanged }: {
   athleteId: string; initial: Session; canStart: boolean; onClose: () => void; onChanged: () => void;
 }) {
   const [s, setS] = useState<Session>(initial);
