@@ -142,6 +142,10 @@ export default function Routines({ viewUser }: { viewUser: string | null }) {
         )}
       </>)}
 
+      {p && seg === "routines" && !p.routines.length && (
+        <section className="card"><p className="small muted" style={{ margin: 0 }}>Strength work comes from Spencer&rsquo;s plan.</p>
+          <Link href="/spencer" className="small">Open Spencer&rsquo;s plan →</Link></section>
+      )}
       {p && seg === "routines" && p.routines.map((rt) => {
         const days = p.schedule.filter((s) => s.routineKey === rt.key).map((s) => DAY[s.dayOfWeek]).join(" · ");
         return (

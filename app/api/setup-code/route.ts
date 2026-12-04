@@ -8,6 +8,7 @@ import { saveWorkout } from "@/lib/workout-save";
 import { getGoals, saveGoals } from "@/lib/numbers-data";
 import { applyTrainer, getSchedule, getTrainerPlan, practicePair, saveSchedule } from "@/lib/practice-data";
 import { cleanBlocks } from "@/lib/schedule";
+import { db } from "@/lib/db";
 import { decodeSetup, mergeProfile } from "@/lib/setup-code";
 import type { AthleteProfile, Workout } from "@/lib/types";
 
@@ -32,6 +33,7 @@ export const POST = handle(async (req) => {
     ...(profile.kind === "athlete" ? athleteLines(profile) : [`${profile.goals.join(", ")} · ${profile.daysPerWeek} days/week`]),
     ...(goals.length ? [`Goals: ${goals.map(([k, v]) => `${METRIC_BY_KEY.get(k)!.short} ${v}`).join(", ")}`] : []),
     ...(p.tests ?? []).filter((t) => isDate(t.date)).map((t) => `Logs ${t.name} (${t.date}): ${Object.entries(t.values).map(([k, v]) => `${METRIC_BY_KEY.get(k as MetricKey)?.short ?? k} ${v}`).join(", ")}`),
+    ...(p.clearRoutines ? ["Removes the app's placeholder routines and the old weekday copies of the trainer's sheet (logged workouts stay)"] : []),
     ...(p.usualWeek ? [`Sets the usual week's ${[...new Set(p.usualWeek.flat().map((x) => x.kind))].join(" & ")} times (keeps anything else already there)`] : []),
     ...(p.buildProgram || !(await getProgram(target.id)) ? [target.role === "athlete" ? "Builds her training program (keeps the trainer's routines)" : "Builds the training program"] : []),
   ];
@@ -46,6 +48,11 @@ export const POST = handle(async (req) => {
     const kinds = new Set(incoming.flat().map((x) => x.kind));
     const usual = incoming.map((d, i) => [...(sched.usual[i] ?? []).filter((x) => !kinds.has(x.kind)), ...d].sort((a, c) => a.start.localeCompare(c.start)));
     await saveSchedule(target.id, { ...sched, usual });
+  }
+  if (p.clearRoutines) {
+    const rec = await getProgram(target.id);
+    if (rec) await saveProgram(target.id, { ...rec, program: { ...rec.program, routines: [], schedule: Array.from({ length: 7 }, (_, d) => ({ dayOfWeek: d, routineKey: null, note: null })) } });
+    await db().del(`trainer:${target.id}`);
   }
   // Past test results, once each (skips any already logged with the same name and date)
   const have = await listWorkouts(target.id);

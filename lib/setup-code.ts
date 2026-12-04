@@ -27,6 +27,7 @@ export type SetupPayload = {
   usualWeek?: Block[][]; // Sun..Sat
   tests?: { date: string; name: string; values: Partial<Record<MetricKey, number>>; note?: string }[]; // past test results, logged on their date
   buildProgram?: boolean;
+  clearRoutines?: boolean; // remove the app-made routines (and old weekday trainer copies); her logged workouts stay
 };
 
 const PREFIX = "FTSETUP1.";
