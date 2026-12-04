@@ -31,10 +31,10 @@ const cornerTag = (a: Athlete, name: string) => [name.toUpperCase(), a.gradYear,
  * Highlight video maker: pick clips (or add from Photos), the coach drafts the cut,
  * you adjust it, and the phone renders a vertical video for X and emails.
  */
-export default function ReelMaker({ athleteId }: { athleteId?: string }) {
+export default function ReelMaker({ athleteId, preselect = [] }: { athleteId?: string; preselect?: string[] }) {
   const { data, load, q } = useClips(athleteId);
   const [athlete, setAthlete] = useState<Athlete | null>(null);
-  const [pick, setPick] = useState<string[]>([]);
+  const [pick, setPick] = useState<string[]>(preselect);
   const [step, setStep] = useState<"pick" | "edit" | "render">("pick");
   const [segs, setSegs] = useState<Seg[]>([]);
   const [caption, setCaption] = useState("");

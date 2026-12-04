@@ -63,6 +63,11 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
           <RecordButton athleteId={athleteId} link={{ sessionId: p.sessionKey, date: p.date && p.date <= today ? p.date : today, kind: p.type === "practice" ? undefined : "workout", note: p.type === "gym" ? p.title : undefined }}
             label="Record a clip" onAdded={() => load()} />
           <button className="link small" style={{ marginTop: 8 }} onClick={() => setSheet("attach")}>+ Add from Videos (clips already in the app)</button>
+          {p.clips.filter((c) => c.kind !== "reel").length > 0 && (
+            <Link className="button wide primary" style={{ marginTop: 10 }}
+              href={`/clips/reel?ids=${p.clips.filter((c) => c.kind !== "reel").slice(0, 10).map((c) => c.id).join(",")}${athleteId ? `&user=${athleteId}` : ""}`}>
+              Make a highlight video from these</Link>
+          )}
         </div>
         {p.clips.length > 0 && <div className="clip-grid" style={{ marginTop: 10 }}>{p.clips.map((c) => <ClipThumb key={c.id} c={c} onClick={() => setClip(c)} />)}</div>}
       </section>
