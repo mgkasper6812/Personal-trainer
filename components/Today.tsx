@@ -51,7 +51,7 @@ const STATUS = { green: "Ready", yellow: "Adjusted", red: "Recovery" } as const;
 const EVENING: Record<string, string> = { plan: "As planned", bit: "Snacked a bit", off: "Off plan" };
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening"; };
 
-type RowId = "checkin" | "workout" | "practice" | "food" | "tonight";
+type RowId = "checkin" | "workout" | "gym" | "practice" | "food" | "tonight";
 
 export default function Today({ viewUser }: { viewUser: string | null }) {
   const [date, setDate] = useState(localDate());
@@ -129,6 +129,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   const workoutDone = d.workoutsToday.length > 0;
   const preStart = !!d.startDate && date < d.startDate;
   const sp = d.spencer?.plan && !d.spencer.doneToday ? d.spencer.plan : null;
+  const gymToday = d.dayBlocks.find((b) => b.kind === "trainer") ?? null;
   const hasWorkout = (!!d.routine && !preStart) || !!sp;
   const fs = foodStatus(food[0]);
   const hour = new Date().getHours();
@@ -151,6 +152,11 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   const body: Record<RowId, React.ReactNode> = {
     checkin: d.checkIn ? <CheckInSummary c={d.checkIn} r={r ?? null} athlete={!adult} onEdit={self ? () => setSheet(true) : undefined} /> : <p className="muted small" style={{ margin: 0 }}>No check-in yet.</p>,
     workout: planCard, food: foodCard, tonight: tonightCard,
+    gym: gymToday ? (
+      <div>
+        <RecordButton athleteId={self ? undefined : d.user.id} link={{ kind: "workout", date, note: gymToday.label || "Gym with Spencer", sessionId: `gym:${date}` }} label="Record a clip" />
+        <Link href={`/w/gym/${date}${self ? "" : `?user=${d.user.id}`}`} className="small" style={{ display: "block", marginTop: 8 }}>Notes &amp; videos from the gym →</Link>
+      </div>) : null,
     practice: <PracticeCard list={d.practice} self={self} athlete={!adult} date={date} />,
   };
   const withDad = adult ? `Practice with ${d.practice[0]?.athleteName ?? "her"}` : "Practice with Dad";
@@ -160,6 +166,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
     { id: "checkin", title: "Check in", value: d.checkIn ? STATUS[r?.status ?? "green"] : self ? "30 sec" : "Not yet", state: d.checkIn ? "done" : "todo" },
     { id: "workout", title: "Workout", state: workoutDone ? "done" : hasWorkout ? "todo" : "rest",
       value: workoutDone ? d.workoutsToday.map((w) => w.name).join(", ") : sp ? `Week ${sp.week} · Day ${sp.day} — ${sp.title}` : d.spencer?.offDay && !d.routine ? `Off · Spencer Day ${d.spencer.offDay.day} ${new Date(`${d.spencer.offDay.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" })}` : hasWorkout ? `${d.routine!.name} · ~${d.routine!.estMinutes} min` : preStart ? "Program hasn't started" : d.slotNote ?? "Rest day" },
+    ...(gymToday ? [{ id: "gym" as const, title: gymToday.label || "Gym with Spencer", value: `${fmtTime(gymToday.start)}–${fmtTime(gymToday.end)}`, state: (date < localDate() ? "done" : "todo") as Row["state"] }] : []),
     ...(d.practice.length ? [{ id: "practice" as const, title: withDad, state: (practiceLeft.length ? "todo" : "done") as Row["state"],
       value: d.practice.map((p) => `${fmtTime(p.start)} · ${LOCATION_SHORT[p.location]}`).join(", ") }] : []),
     ...(adult ? [{ id: "food" as const, title: "Food", value: food[0] ? fs.text : "…", state: fs.state }] : []),
@@ -188,11 +195,11 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
       {header}
       {err && <p className="error">{err}</p>}
 
-      {card && <Link href={viewUser ? `/numbers?user=${viewUser}` : "/numbers"} className="player-link" aria-label="Open numbers"><PlayerCard d={card} compact /></Link>}
+      {card && adult && <Link href={viewUser ? `/numbers?user=${viewUser}` : "/numbers"} className="player-link" aria-label="Open numbers"><PlayerCard d={card} compact /></Link>}
       {!adult && self && d.practice.filter((p) => p.status === "done" && !p.recap?.rating).slice(0, 1).map((p) => (
-        <Link key={p.id} href={`/week?session=${p.id}`} className="recap-prompt"><span style={{ flex: 1 }}><b>How did practice go?</b><br /><span className="small muted">Rate it and tap what clicked — takes 10 seconds.</span></span><IconChevron size={16} /></Link>
+        <Link key={p.id} href={`/w/practice/${p.date}.${p.id}`} className="recap-prompt"><span style={{ flex: 1 }}><b>How did practice go?</b><br /><span className="small muted">Rate it and tap what clicked — takes 10 seconds.</span></span><IconChevron size={16} /></Link>
       ))}
-      <div className="status-strip">
+      {adult && <div className="status-strip">
         {self && isToday && <ReviewChip r={review} onOpen={() => setReportOpen(true)} />}
         {adult && food[0] && (
           <button className="status-chip" onClick={() => { setOpen("food"); setTimeout(() => document.getElementById("row-food")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}>
@@ -207,8 +214,9 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
         <Link href={viewUser ? `/progress?user=${viewUser}` : "/progress"} className="status-chip">
           <b>{d.weekStats.done}/{d.weekStats.planned}</b> workouts{d.weekStats.activeMin ? <> · <b>{d.weekStats.activeMin}</b> min</> : null}
         </Link>
-      </div>
+      </div>}
 
+      {adult && <>
       <div className="day-dots" style={{ marginTop: 0, marginBottom: 14 }}>
         {d.weekStrip.map((x) => (
           <button key={x.date} onClick={() => { setDate(x.date); setOpen(null); }} className={`${x.date === date ? "sel" : ""} ${x.done ? "done" : x.routine ? "train" : ""}`}
@@ -221,14 +229,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
       {d.dayBlocks.length > 0 && (
         <Link href="/week" className="day-blocks">{d.dayBlocks.map((b, i) => <span key={i} className={`wchip k-${b.kind}`}>{blockText(b)}</span>)}</Link>
       )}
-      {d.dayBlocks.filter((b) => b.kind === "trainer").map((b, i) => (
-        <section key={`gym${i}`} className="card gym-card">
-          <div className="row between"><b>{b.label || "Gym with Spencer"}</b><span className="small muted">{fmtTime(b.start)}–{fmtTime(b.end)}</span></div>
-          <p className="small muted" style={{ margin: "4px 0 8px" }}>Record a lift or drill — it&rsquo;s saved to {self ? "your" : "her"} Videos (and the shared album if you want).</p>
-          <RecordButton athleteId={self ? undefined : d.user.id} link={{ kind: "workout", date, note: b.label || "Gym with Spencer", sessionId: `gym:${date}` }} label="Record a clip" />
-          <Link href={`/w/gym/${date}${self ? "" : `?user=${d.user.id}`}`} className="small" style={{ display: "block", marginTop: 8 }}>Notes &amp; all videos from today →</Link>
-        </section>
-      ))}
+      </>}
       {r?.urgent && <div className="card urgent"><b>Stop.</b> {r.urgent}</div>}
 
       {next && <div className="section-label">{next === "done" ? "Today" : "Up next"}</div>}

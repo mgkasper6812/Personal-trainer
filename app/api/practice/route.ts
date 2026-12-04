@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { actsAsParent, requireUser } from "@/lib/auth";
 import { draftPracticePlan } from "@/lib/coach";
 import { addCustomExercises } from "@/lib/custom-exercises";
 import { getProfile, getProgram, getWorkout, listWorkouts } from "@/lib/data";
@@ -74,7 +74,7 @@ export const GET = handle(async (req) => {
   const today = isDate(q.get("today")) ? q.get("today")! : new Date().toISOString().slice(0, 10);
   const monday = mondayOf(isDate(q.get("week")) ? q.get("week")! : today);
   return ok({
-    me: { id: c.me.id, role: c.me.role },
+    me: { id: c.me.id, role: c.me.role }, viewing: !!c.me.viewedBy,
     athlete: { id: c.athlete.id, name: c.athlete.name },
     parent: c.parent ? { id: c.parent.id, name: c.parent.name } : null,
     monday,
@@ -98,7 +98,7 @@ export const POST = handle(async (req) => {
   const b = await body<{ action: string; id: string; date: string; start: string; minutes: number; location: Location; focus: string[]; plan: Routine | null;
     notes: string; status: Session["status"]; recap: Partial<Recap>; settings: Partial<PracticeSettings>; drill: { name: string; kind: string; category: string; cue: string; equipment: string[] }; today: string }>(req);
   // Dad plans practices; on her side they're read-only (she can start one, record it, and rate it)
-  if (c.me.role !== "parent") {
+  if (!actsAsParent(c.me)) {
     if (b.action !== "update") return bad("Dad plans practices — ask him to change this one.", 403);
     for (const k of ["start", "minutes", "location", "focus", "plan", "notes", "status"] as const) delete (b as Record<string, unknown>)[k];
   }
@@ -190,7 +190,7 @@ export const POST = handle(async (req) => {
     if (b.recap && typeof b.recap === "object") {
       const prev: Recap = s.recap ?? { rating: null, clicked: [], note: "", dadNote: "", at: "" };
       const r = b.recap;
-      const mine = c.me.id === athlete.id;
+      const mine = c.me.id === athlete.id && !c.me.viewedBy;
       s = { ...s, status: s.status === "skipped" ? "skipped" : "done", recap: {
         rating: mine && r.rating !== undefined ? (Number(r.rating) >= 1 && Number(r.rating) <= 5 ? Math.round(Number(r.rating)) : null) : prev.rating,
         clicked: mine && Array.isArray(r.clicked) ? r.clicked.map((x) => String(x).slice(0, 40)).slice(0, 8) : prev.clicked,

@@ -62,8 +62,7 @@ export default function LogSheet({ role }: { role: "parent" | "athlete" }) {
             <button className="log-tile" onClick={() => { close(); startToday(); }}>{active ? <IconPlay size={24} /> : <IconTrain size={24} />}<b>{active ? "Resume workout" : "Workout"}</b><span>{active ?? "Start today's"}</span></button>
             {adult && <button className="log-tile" onClick={() => setView("weight")}><IconScale size={24} /><b>Weight</b><span>Morning weigh-in</span></button>}
             {!adult && <button className="log-tile" onClick={() => { close(); setRadar(true); }}><IconTrophy size={24} /><b>Pocket Radar</b><span>Exit velo or throw velo readings</span></button>}
-            {!adult && <button className="log-tile" onClick={() => go("/week")}><IconCalendar size={24} /><b>Practice</b><span>Today&apos;s plan &amp; recap</span></button>}
-            {!adult && <button className="log-tile" onClick={() => go("/clips")}><IconCamera size={24} /><b>Video</b><span>Record a rep or open your clips</span></button>}
+            {!adult && <button className="log-tile" onClick={() => go("/clips")}><IconCamera size={24} /><b>Video</b><span>Record or add clips</span></button>}
             <button className="log-tile" onClick={() => go("/today?checkin=1")}><IconCheck size={24} /><b>Check in</b><span>30 seconds</span></button>
             <button className="log-tile" onClick={() => setView("import")}><IconImage size={24} /><b>Workout screenshot</b><span>Apple Fitness, Strava</span></button>
             <button className="log-tile" onClick={() => go(`/coach?draft=${encodeURIComponent("Log my workout: ")}`)}><IconChat size={24} /><b>Tell the coach</b><span>&ldquo;Walked 30 min&rdquo; or squats 3×8 @ 185</span></button>

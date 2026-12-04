@@ -274,7 +274,7 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
     <main>
       {!d.self && <BackButton fallback="/family" />}
       <div className="row between" style={{ marginBottom: 12 }}>
-        <h1 style={{ margin: 0 }}>{d.self ? "Numbers" : `${d.athlete.name}'s numbers`}</h1>
+        <h1 style={{ margin: 0 }}>{d.self ? "Progress" : `${d.athlete.name}'s progress`}</h1>
         <span className="row" style={{ gap: 12 }}><Link href={`/progress${q}`} className="small">Records ›</Link></span>
       </div>
       <PlayerCard d={d} />
@@ -302,7 +302,27 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
           ))}
         </section>
       )}
+      <HighlightsAndClips clips={clips.data?.clips ?? []} q={q} onChanged={() => clips.load()} />
       <Recruiting d={d} highlights={highlights} onShare={(on) => post({ action: "share", on })} />
     </main>
   );
+}
+
+/** Her highlight videos and best clips, plus the way to make a new one and to see every clip. */
+function HighlightsAndClips({ clips, q, onChanged }: { clips: Clip[]; q: string; onChanged: () => void }) {
+  const [open, setOpen] = useState<Clip | null>(null);
+  const reels = clips.filter((c) => c.kind === "reel");
+  const kept = clips.filter((c) => c.kind !== "reel" && (c.highlight || c.starred || c.keep)).slice(0, 9);
+  return (<>
+    <div className="section-label row between"><span>Highlights &amp; clips</span><Link href={`/clips${q}`} className="small">All clips ({clips.length}) ›</Link></div>
+    <section className="card">
+      <Link href={`/clips/reel${q}`} className="button wide primary">Make a highlight video</Link>
+      {reels.length > 0 && <><div className="field-label" style={{ marginTop: 12 }}>Highlight videos</div>
+        <div className="clip-grid">{reels.map((c) => <ClipThumb key={c.id} c={c} onClick={() => setOpen(c)} />)}</div></>}
+      {kept.length > 0 && <><div className="field-label" style={{ marginTop: 12 }}>Best &amp; starred clips</div>
+        <div className="clip-grid">{kept.map((c) => <ClipThumb key={c.id} c={c} onClick={() => setOpen(c)} />)}</div></>}
+      {!reels.length && !kept.length && <p className="small muted" style={{ marginBottom: 0 }}>Clips live on each workout&rsquo;s page (Week). Star the good ones and they show up here.</p>}
+    </section>
+    {open && <ClipSheet clip={open} q={q} canEdit onClose={() => setOpen(null)} onChanged={() => onChanged()} />}
+  </>);
 }

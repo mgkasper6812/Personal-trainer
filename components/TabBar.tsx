@@ -35,11 +35,11 @@ export default function TabBar({ role }: { role: "parent" | "athlete" }) {
         <Link href="/today" className={on(["/today"])}><IconHome />Home</Link>
         {role === "parent"
           ? <Link href="/routines" className={on(["/routines", "/exercise"])}><IconTrain />Train</Link>
-          : <Link href="/week" className={on(["/week", "/routines", "/exercise"])}><IconCalendar />Week</Link>}
+          : <Link href="/week" className={on(["/week", "/routines", "/exercise", "/w/", "/spencer", "/history"])}><IconCalendar />Week</Link>}
         <button className="fab" aria-label={role === "parent" ? "Log food, weight, workout and more" : "Log a workout, practice and more"} onClick={() => openLog()}><IconPlus size={28} /></button>
         {role === "parent"
           ? <Link href="/meals" className={on(["/meals"])}><IconFork />Meals</Link>
-          : <Link href="/numbers" className={on(["/numbers", "/progress", "/history"])}><IconTrophy />Numbers</Link>}
+          : <Link href="/numbers" className={on(["/numbers", "/progress", "/clips"])}><IconTrophy />Progress</Link>}
         <Link href="/coach" className={on(["/coach"])} aria-label={unread ? `Coach, ${unread} new` : "Coach"}>
           <span className="tab-badge-wrap"><IconChat />{unread > 0 && <span className="tab-badge">{unread > 9 ? "9+" : unread}</span>}</span>Coach
         </Link>

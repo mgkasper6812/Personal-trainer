@@ -18,7 +18,7 @@ import { Chips, Stepper } from "./ui";
 type Slot = { key: string; week: number; day: number; title: string; lower: boolean; date: string; done: boolean; moved: boolean };
 type Day = { date: string; athlete: Block[]; athleteChanged: boolean; parent: Block[]; parentChanged: boolean; homeWorkout: string | null; trainerRoutine: boolean; sunset: string; spencer: Slot[] };
 type WeekRes = {
-  me: { id: string; role: "parent" | "athlete" };
+  me: { id: string; role: "parent" | "athlete" }; viewing?: boolean;
   athlete: { id: string; name: string }; parent: { id: string; name: string } | null;
   monday: string; days: Day[]; settings: PracticeSettings; sessions: Session[]; suggestions: Suggestion[];
   hasSchedule: boolean; parentHasSchedule: boolean;
@@ -322,7 +322,8 @@ function AthleteWeek({ d, today, load, setMonday, err }: { d: WeekRes; today: st
           <button aria-label="Next week" onClick={() => setMonday(addDaysLocal(d.monday, 7))}>›</button>
         </div>
       </header>
-      <div className="week-links"><Link href="/clips">Videos</Link><Link href="/clips/reel">Make a highlight video</Link></div>
+      {d.spencer && <Link href="/spencer" className="week-link" style={{ marginTop: 10 }}>Spencer&rsquo;s plan · {d.spencer.done}/{d.spencer.total} done <span>›</span></Link>}
+      {d.viewing && <PlanPractices d={d} today={today} load={load} />}
       {err && <p className="error">{err}</p>}
       <section className="aw-list">
         {d.days.map((x) => {
@@ -344,7 +345,6 @@ function AthleteWeek({ d, today, load, setMonday, err }: { d: WeekRes; today: st
       </section>
       <div className="row" style={{ gap: 8, margin: "12px 0" }}>
         <button className="small" style={{ flex: 1 }} onClick={() => setSheet({ k: "usual" })}>Edit my usual schedule</button>
-        <Link href="/spencer" className="button small" style={{ flex: 1, textAlign: "center" }}>Spencer&rsquo;s plan</Link>
       </div>
       <PastList athleteId={d.athlete.id} today={today} dad={false} />
       <CalendarLink athleteId={d.athlete.id} dad={false} />
@@ -375,4 +375,40 @@ function PastList({ athleteId, today, dad }: { athleteId: string; today: string;
       {list.length > 8 && <button className="link small" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${list.length}`}</button>}
     </section>
   </>);
+}
+
+/** Dad's practice planning, shown inside her Week while he's viewing her app. */
+function PlanPractices({ d, today, load }: { d: WeekRes; today: string; load: () => void }) {
+  const [sheet, setSheet] = useState<null | "settings" | "drills" | "custom">(null);
+  const [err, setErr] = useState("");
+  const planned = d.sessions.filter((s) => s.status !== "skipped");
+  const need = Math.max(0, d.settings.perWeek - planned.length);
+  async function pick(x: { date: string; start: string; location: Location }) {
+    try {
+      const r = await api<{ session: Session }>(`/api/practice`, { body: { action: "pick", ...x } });
+      window.location.href = `/w/practice/${r.session.date}.${r.session.id}`;
+    } catch (e) { setErr((e as Error).message); }
+  }
+  return (
+    <section className="card plan-practices">
+      <div className="row between"><h2 style={{ margin: 0 }}>Plan practices · {planned.length}/{d.settings.perWeek}</h2><span className="pill">Dad only</span></div>
+      <p className="small muted" style={{ margin: "4px 0 10px" }}>{need ? "Suggested times when you're both free:" : "This week is planned. Tap a practice below to edit it."}</p>
+      {err && <p className="error">{err}</p>}
+      {need > 0 && d.suggestions.map((g) => (
+        <div key={g.date} className="suggest-card">
+          <div className="pc-when"><b>{DAY_SHORT[DOW(g.date)]}</b><span>{shortDate(g.date)}</span></div>
+          <div className="pc-main"><b>{fmtTime(g.start)}–{fmtTime(g.end)} · {LOCATION_SHORT[g.location]}</b><span className="small muted">{g.reasons.join(" · ")}</span></div>
+          <button className="primary" onClick={() => pick(g)}>Pick</button>
+        </div>
+      ))}
+      <div className="row" style={{ gap: 8 }}>
+        <button className="small" style={{ flex: 1 }} onClick={() => setSheet("custom")}>+ Another time</button>
+        <button className="small" style={{ flex: 1 }} onClick={() => setSheet("drills")}>Drill library</button>
+        <button className="small" style={{ flex: 1 }} onClick={() => setSheet("settings")}>Settings</button>
+      </div>
+      {sheet === "settings" && <PracticeSettingsSheet athleteId={d.athlete.id} s={d.settings} dadName="you" onClose={() => setSheet(null)} onSaved={load} />}
+      {sheet === "drills" && <DrillLibrary athleteId={d.athlete.id} onClose={() => setSheet(null)} />}
+      {sheet === "custom" && <CustomPick days={d.days} minutes={d.settings.minutes} today={today} onPick={(x) => { setSheet(null); pick(x); }} onClose={() => setSheet(null)} />}
+    </section>
+  );
 }

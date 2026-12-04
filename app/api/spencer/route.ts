@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { actsAsParent, requireUser } from "@/lib/auth";
 import { patchCustomExercises } from "@/lib/custom-exercises";
 import { getExercise } from "@/lib/exercises";
 import { bad, body, handle, ok } from "@/lib/http";
@@ -50,7 +50,7 @@ export const GET = handle(async (req) => {
   const w = await who(req);
   if (w.err) return w.err;
   const rec = await getSpencer(w.athlete.id);
-  return ok({ athlete: { id: w.athlete.id, name: w.athlete.name }, ...(await view(rec, w.athlete.id, w.me.role === "parent", new URL(req.url).searchParams.get("plan"))) });
+  return ok({ athlete: { id: w.athlete.id, name: w.athlete.name }, ...(await view(rec, w.athlete.id, actsAsParent(w.me), new URL(req.url).searchParams.get("plan"))) });
 });
 
 const lb = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max ? Math.round(v * 10) / 10 : null);
@@ -60,7 +60,7 @@ export const POST = handle(async (req) => {
   if (w.err) return w.err;
   const { me, athlete } = w;
   const b = await body<Record<string, unknown>>(req);
-  const parentOnly = () => (me.role === "parent" ? null : bad("Dad sets this up from his own login.", 403));
+  const parentOnly = () => (actsAsParent(me) ? null : bad("Dad sets this up from his own login.", 403));
 
   if (b.action === "move") {
     // move a pencilled-in session to another day (or back to the suggestion with date null)
@@ -72,7 +72,7 @@ export const POST = handle(async (req) => {
     await saveSpencer(athlete.id, { ...rec, moves });
     return ok({ ok: true });
   }
-  if (b.action === "sync") { const s = await syncSheet(athlete.id); return ok({ sync: s, ...(await view(await getSpencer(athlete.id), athlete.id, me.role === "parent")) }); }
+  if (b.action === "sync") { const s = await syncSheet(athlete.id); return ok({ sync: s, ...(await view(await getSpencer(athlete.id), athlete.id, actsAsParent(me))) }); }
 
   const deny = parentOnly(); if (deny) return deny;
   if (b.action === "import") {

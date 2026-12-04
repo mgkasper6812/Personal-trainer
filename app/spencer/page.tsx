@@ -10,5 +10,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ u
   const me = await pageUser();
   // a parent lands on the athlete's plan
   const athleteId = me.role === "parent" ? user ?? (await listUsers()).find((u) => u.role === "athlete")?.id : undefined;
-  return (<><SpencerPage athleteId={athleteId} parent={me.role === "parent"} self={me.role === "athlete"} /><TabBar role={me.role} /></>);
+  return (<><SpencerPage athleteId={athleteId} parent={me.role === "parent" || !!me.viewedBy} self={me.role === "athlete"} /><TabBar role={me.role} /></>);
 }

@@ -16,7 +16,7 @@ import RecapForm from "./Recap";
 import { Sheet } from "./ScheduleEditor";
 import { NumberInput } from "./ui";
 
-type Res = { page: WorkoutPageData; athlete: { id: string; name: string }; me: { id: string; role: "parent" | "athlete" }; gymWorked: string[] };
+type Res = { page: WorkoutPageData; athlete: { id: string; name: string }; me: { id: string; role: "parent" | "athlete"; viewing?: boolean }; gymWorked: string[] };
 const SECTION: Record<string, string> = { warmup: "Warm-up / mobility", plyo: "Jumps & plyos", block1: "Block 1", block2: "Block 2", block3: "Block 3" };
 const FEEL = ["", "Rough", "Meh", "Solid", "Good", "Great"];
 
@@ -32,8 +32,8 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
   if (!r) return <main><BackButton fallback="/week" />{err ? <p className="error">{err}</p> : <p className="muted"><span className="spinner" />Loading…</p>}</main>;
 
   const { page: p, me } = r;
+  const dad = me.role === "parent" || !!me.viewing; // Dad, signed in or viewing her app
   const her = me.id === r.athlete.id;
-  const dad = me.role === "parent";
   const today = localDate();
   const q = athleteId ? `?user=${athleteId}` : "";
 
@@ -108,7 +108,7 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
           {p.practice.notes && <p className="small"><b>Dad&rsquo;s notes:</b> {p.practice.notes}</p>}
         </section>
         {p.practice.date <= today && p.practice.status !== "skipped" && (
-          <section className="card"><RecapForm athleteId={r.athlete.id} session={p.practice} mine={her} onSaved={() => load()} /></section>
+          <section className="card"><RecapForm athleteId={r.athlete.id} session={p.practice} mine={her && !me.viewing} onSaved={() => load()} /></section>
         )}
       </>)}
 

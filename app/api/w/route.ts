@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { actsAsParent, requireUser } from "@/lib/auth";
 import { isDate } from "@/lib/dates";
 import { bad, body, handle, ok } from "@/lib/http";
 import { practicePair } from "@/lib/practice-data";
@@ -23,7 +23,7 @@ export const GET = handle(async (req) => {
   if (!["gym", "sp", "practice"].includes(type)) return bad("Bad type");
   const page = await workoutPage(w.athlete.id, type, String(q.get("ref") ?? ""), today);
   if (!page) return bad("Not found", 404);
-  return ok({ page, athlete: { id: w.athlete.id, name: w.athlete.name }, me: { id: w.me.id, role: w.me.role }, gymWorked: GYM_WORKED });
+  return ok({ page, athlete: { id: w.athlete.id, name: w.athlete.name }, me: { id: w.me.id, role: w.me.role, viewing: !!w.me.viewedBy }, gymWorked: GYM_WORKED });
 });
 
 const n = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v * 10) / 10 : null);
@@ -35,16 +35,16 @@ export const POST = handle(async (req) => {
   const b = await body<Partial<GymLog> & { action: string }>(req);
   if (b.action !== "gym" || !isDate(b.date)) return bad("Bad request");
   const cur: GymLog = (await getGymLog(w.athlete.id, b.date!)) ?? { date: b.date!, worked: [], note: "", feel: null, lifts: [], dadNote: "", at: "" };
-  const mine = w.me.id === w.athlete.id;
+  const mine = w.me.id === w.athlete.id && !w.me.viewedBy;
   const next: GymLog = {
     ...cur,
-    ...(mine || w.me.role === "parent" ? {
+    ...(mine || actsAsParent(w.me) ? {
       worked: Array.isArray(b.worked) ? b.worked.map(String).filter((x) => x.length <= 40).slice(0, 12) : cur.worked,
       note: typeof b.note === "string" ? b.note.slice(0, 1000) : cur.note,
       feel: b.feel === null ? null : n(b.feel, 5) ?? cur.feel,
       lifts: Array.isArray(b.lifts) ? b.lifts.slice(0, 10).map((l) => ({ name: String(l?.name ?? "").slice(0, 60), weight: n(l?.weight, 1500), reps: n(l?.reps, 100) })).filter((l) => l.name) : cur.lifts,
     } : {}),
-    ...(w.me.role === "parent" && typeof b.dadNote === "string" ? { dadNote: b.dadNote.slice(0, 500) } : {}),
+    ...(actsAsParent(w.me) && typeof b.dadNote === "string" ? { dadNote: b.dadNote.slice(0, 500) } : {}),
     at: new Date().toISOString(),
   };
   await saveGymLog(w.athlete.id, next);

@@ -147,3 +147,6 @@ export async function resolveTarget(me: User, targetId: string | null): Promise<
   if (me.role !== "parent") return null;
   return getUser(targetId);
 }
+
+/** Dad: signed in as the parent, or a parent viewing a family member's app. */
+export const actsAsParent = (u: { role: string; viewedBy?: string }) => u.role === "parent" || !!u.viewedBy;
