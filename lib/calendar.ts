@@ -41,7 +41,7 @@ export async function buildCalendar(athleteId: string, origin: string) {
     for (const b of blocksOn(sched, d).blocks) {
       if (!["trainer", "team", "lesson"].includes(b.kind)) continue;
       const title = b.label || (b.kind === "trainer" ? "Gym with Spencer" : b.kind === "team" ? "Team practice" : "Lesson");
-      events.push({ uid: `blk-${b.kind}-${d}-${b.start}`, title, date: d, start: b.start, end: b.end });
+      events.push({ uid: `blk-${b.kind}-${d}-${b.start}`, title, date: d, start: b.start, end: b.end, ...(b.kind === "trainer" ? { url: `${origin}/w/gym/${d}` } : {}) });
     }
   }
   // practices with Dad
@@ -50,7 +50,7 @@ export async function buildCalendar(athleteId: string, origin: string) {
       if (s.status === "skipped") continue;
       const drills = s.plan?.exercises.map((e) => getExercise(e.exerciseId)?.name).filter(Boolean).join(", ");
       events.push({ uid: `prac-${s.id}`, title: `Practice with Dad · ${sessionTitle(s)}${s.status === "done" ? " ✓" : ""}`, date: s.date, start: s.start, end: addMin(s.start, s.minutes),
-        location: LOCATION_LABEL[s.location], desc: [drills && `Drills: ${drills}`, s.notes].filter(Boolean).join("\n"), url: `${origin}/week` });
+        location: LOCATION_LABEL[s.location], desc: [drills && `Drills: ${drills}`, s.notes].filter(Boolean).join("\n"), url: `${origin}/w/practice/${s.date}.${s.id}` });
     }
   }
   // Spencer's home sessions (all-day: she picks the time)
@@ -59,7 +59,7 @@ export async function buildCalendar(athleteId: string, origin: string) {
     for (let m = mondayOf(from); m < to; m = addDays(m, 7)) {
       for (const sl of await weekSlots(athleteId, sp, m, today)) {
         events.push({ uid: `sp-${sp.blockId}-${sl.key}`, title: `Spencer home · Wk ${sl.week} Day ${sl.day} (${sl.lower ? "Lower" : "Upper"})${sl.done ? " ✓" : ""}`, date: sl.date,
-          desc: `${sl.title}. Open the app to start it — demos for every exercise.`, url: `${origin}/spencer` });
+          desc: `${sl.title}. Open the app to start it — demos for every exercise.`, url: `${origin}/w/sp/${sl.key}` });
       }
     }
   }

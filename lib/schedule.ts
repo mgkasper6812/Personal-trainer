@@ -87,6 +87,7 @@ export type Session = {
   notes: string;
   status: "planned" | "done" | "skipped";
   recap?: Recap;
+  workoutId?: string; // the logged workout, once she's done it
 };
 /** After a session: how it felt and what clicked (Maicie), plus one note from Dad. */
 export type Recap = { rating: number | null; clicked: string[]; note: string; dadNote: string; at: string };

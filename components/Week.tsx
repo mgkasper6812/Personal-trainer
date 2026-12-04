@@ -142,7 +142,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
               <div className="wday-items">
                 {x.athlete.map((b, i) => <span key={i} className={`wchip k-${b.kind}`}>{blockText(b)}</span>)}
                 {x.spencer.map((sl) => (
-                  <button key={sl.key} className={`wchip k-workout trainer ${sl.done ? "done" : ""}`} onClick={() => sl.done ? undefined : setSheet({ k: "move", slot: sl })}>
+                  <button key={sl.key} className={`wchip k-workout trainer ${sl.done ? "done" : ""}`} onClick={() => { window.location.href = `/w/sp/${sl.key}?user=${d.athlete.id}`; }}>
                     {sl.done ? "✓ " : ""}Spencer · Wk {sl.week} Day {sl.day} · {sl.lower ? "Lower" : "Upper"}{sl.moved ? " (moved)" : ""}
                   </button>
                 ))}
@@ -186,6 +186,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
         </>)}
       </section>
 
+      <PastList athleteId={d.athlete.id} today={today} dad />
       <CalendarLink athleteId={d.athlete.id} dad />
 
       {/* ---- Sheets ---- */}
@@ -291,19 +292,20 @@ function AthleteWeek({ d, today, load, setMonday, err }: { d: WeekRes; today: st
 
   const itemsFor = (x: Day): Item[] => {
     const past = x.date < today;
+    const go = (href: string) => () => { window.location.href = href; };
     const items: Item[] = x.athlete.map((b) => ({
       sort: b.start, time: fmtRange(b), title: b.kind === "trainer" ? b.label || KIND_TITLE.trainer : b.label && b.kind !== "school" ? b.label : KIND_TITLE[b.kind] ?? b.kind, cls: `k-${b.kind}`,
-      extra: b.kind === "trainer" && x.date <= today
-        ? <RecordButton athleteId={d.athlete.id} link={{ kind: "workout", date: x.date, note: b.label || "Gym with Spencer" }} label="Record a clip" className="in-card" /> : undefined,
+      sub: b.kind === "trainer" ? (x.date <= today ? "Videos & notes" : undefined) : undefined,
+      onClick: b.kind === "trainer" ? go(`/w/gym/${x.date}`) : undefined,
     }));
     for (const sl of x.spencer) items.push({
-      sort: "99", time: "", title: `Spencer at home · Wk ${sl.week} Day ${sl.day}`, sub: `${sl.lower ? "Lower" : "Upper"}${sl.done ? " · done ✓" : sl.moved ? " · moved" : past ? "" : " · tap to move"}`,
-      cls: "k-workout", done: sl.done, onClick: sl.done ? () => (window.location.href = "/spencer") : () => setSheet({ k: "move", slot: sl }),
+      sort: "99", time: "", title: `Spencer at home · Wk ${sl.week} Day ${sl.day}`, sub: `${sl.lower ? "Lower" : "Upper"}${sl.done ? " · done ✓" : sl.moved ? " · moved" : ""}`,
+      cls: "k-workout", done: sl.done, onClick: go(`/w/sp/${sl.key}`),
     });
     for (const s of d.sessions.filter((y) => y.date === x.date && y.status !== "skipped")) items.push({
       sort: s.start, time: fmtTime(s.start), title: `Practice with Dad · ${LOCATION_SHORT[s.location]}`,
       sub: `${s.minutes} min${s.plan?.exercises.length ? ` · ${s.plan.exercises.length} drills` : ""}${s.status === "done" ? " · done ✓" : ""}`, cls: "k-practice", done: s.status === "done",
-      onClick: () => setSheet({ k: "session", s }),
+      onClick: go(`/w/practice/${s.date}.${s.id}`),
     });
     return items.sort((a, b) => a.sort.localeCompare(b.sort));
   };
@@ -342,11 +344,33 @@ function AthleteWeek({ d, today, load, setMonday, err }: { d: WeekRes; today: st
         <button className="small" style={{ flex: 1 }} onClick={() => setSheet({ k: "usual" })}>Edit my usual schedule</button>
         <Link href="/spencer" className="button small" style={{ flex: 1, textAlign: "center" }}>Spencer&rsquo;s plan</Link>
       </div>
+      <PastList athleteId={d.athlete.id} today={today} dad={false} />
       <CalendarLink athleteId={d.athlete.id} dad={false} />
-      <p className="small muted">Practices with Dad are planned by Dad. Spencer&rsquo;s home sessions are pencilled in around school and the gym — tap one to move it.</p>
+      <p className="small muted">Tap anything for its page: plan, videos, notes. Practices are planned by Dad; Spencer&rsquo;s home sessions are pencilled in around school and the gym.</p>
       {sheet?.k === "session" && <SessionEditor key={sheet.s.id} athleteId={d.athlete.id} initial={sheet.s} canStart readOnly onClose={() => setSheet(null)} onChanged={load} />}
       {sheet?.k === "move" && <MoveSheet slot={sheet.slot} days={d.days} today={today} athleteId={d.athlete.id} onClose={() => setSheet(null)} onSaved={load} />}
       {sheet?.k === "usual" && <UsualWeekEditor user={d.athlete.id} name={d.athlete.name} parent={false} onClose={() => setSheet(null)} onSaved={load} />}
     </main>
   );
+}
+
+type Past = { href: string; date: string; title: string; sub: string; type: string };
+function PastList({ athleteId, today, dad }: { athleteId: string; today: string; dad: boolean }) {
+  const [list, setList] = useState<Past[] | null>(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => { api<{ past: Past[] }>(`/api/w?past=1&today=${today}${dad ? `&user=${athleteId}` : ""}`).then((r) => setList(r.past), () => setList([])); }, [athleteId, today, dad]);
+  if (!list?.length) return null;
+  const shown = all ? list : list.slice(0, 8);
+  const withUser = (h: string) => (dad ? `${h}${h.includes("?") ? "&" : "?"}user=${athleteId}` : h);
+  return (<>
+    <div className="section-label">Past</div>
+    <section className="card aw-past">
+      {shown.map((x) => (
+        <Link key={x.href + x.date} href={withUser(x.href)} className={`aw-item k-${x.type === "gym" ? "trainer" : x.type === "sp" ? "workout" : x.type === "practice" ? "practice" : "busy"}`}>
+          <span className="aw-main"><span className="aw-time">{DAY_SHORT[DOW(x.date)]} {shortDate(x.date)}</span><span className="aw-title">{x.title}<small>{x.sub}</small></span><span className="aw-chev">›</span></span>
+        </Link>
+      ))}
+      {list.length > 8 && <button className="link small" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${list.length}`}</button>}
+    </section>
+  </>);
 }

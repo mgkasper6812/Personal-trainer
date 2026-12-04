@@ -85,7 +85,7 @@ export async function saveWorkout(uid: string, b: Partial<Workout> & { date: str
     const sid = workout.routineKey.slice(9);
     const monday = mondayOf(workout.date);
     const list = await getSessions(uid, monday);
-    if (list.some((x) => x.id === sid)) await saveSessions(uid, monday, list.map((x) => (x.id === sid ? { ...x, status: "done" as const } : x)));
+    if (list.some((x) => x.id === sid)) await saveSessions(uid, monday, list.map((x) => (x.id === sid ? { ...x, status: "done" as const, workoutId: workout.id } : x)));
   }
   return workout;
 }

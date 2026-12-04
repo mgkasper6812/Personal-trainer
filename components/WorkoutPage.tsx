@@ -1,0 +1,185 @@
+"use client";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { api, localDate } from "@/lib/client";
+import type { Clip } from "@/lib/clips";
+import { getExercise } from "@/lib/exercises";
+import type { GymLog, WorkoutPageData } from "@/lib/session-page";
+import { formatSet, startPlanWorkout, startWorkout } from "@/lib/workout-client";
+import { sessionTitle } from "@/lib/schedule";
+import BackButton from "./BackButton";
+import RecordButton from "./ClipRecorder";
+import { ClipSheet, ClipThumb } from "./Clips";
+import { ExerciseSheet } from "./ExerciseInfo";
+import SessionEditor from "./PracticeSession";
+import RecapForm from "./Recap";
+import { Sheet } from "./ScheduleEditor";
+import { NumberInput } from "./ui";
+
+type Res = { page: WorkoutPageData; athlete: { id: string; name: string }; me: { id: string; role: "parent" | "athlete" }; gymWorked: string[] };
+const SECTION: Record<string, string> = { warmup: "Warm-up / mobility", plyo: "Jumps & plyos", block1: "Block 1", block2: "Block 2", block3: "Block 3" };
+const FEEL = ["", "Rough", "Meh", "Solid", "Good", "Great"];
+
+export default function WorkoutPage({ type, refId, athleteId }: { type: string; refId: string; athleteId?: string }) {
+  const [r, setR] = useState<Res | null>(null);
+  const [err, setErr] = useState("");
+  const [info, setInfo] = useState<string | null>(null);
+  const [clip, setClip] = useState<Clip | null>(null);
+  const [sheet, setSheet] = useState<null | "move" | "edit">(null);
+  const uq = athleteId ? `&user=${athleteId}` : "";
+  const load = useCallback(() => api<Res>(`/api/w?type=${type}&ref=${encodeURIComponent(refId)}&today=${localDate()}${uq}`).then(setR, (e) => setErr(e.message)), [type, refId, uq]);
+  useEffect(() => { load(); }, [load]);
+  if (!r) return <main><BackButton fallback="/week" />{err ? <p className="error">{err}</p> : <p className="muted"><span className="spinner" />Loading…</p>}</main>;
+
+  const { page: p, me } = r;
+  const her = me.id === r.athlete.id;
+  const dad = me.role === "parent";
+  const today = localDate();
+  const q = athleteId ? `?user=${athleteId}` : "";
+
+  return (
+    <main>
+      <BackButton fallback={dad ? `/week?athlete=${r.athlete.id}` : "/week"} />
+      <span className="eyebrow">{p.type === "gym" ? "Gym with Spencer" : p.type === "sp" ? `Spencer's plan${p.where ? ` · ${p.where}` : ""}` : "Practice with Dad"}</span>
+      <h1 style={{ margin: "2px 0 4px" }}>{p.title}</h1>
+      <p className="small muted" style={{ margin: 0 }}>{p.when}{p.type === "practice" && p.where ? ` · ${p.where}` : ""}</p>
+      {p.status !== "planned" && <span className={`pill ${p.status === "done" ? "green" : ""}`} style={{ marginTop: 8, display: "inline-block" }}>{p.status === "done" ? "Done" : "Skipped"}</span>}
+      {err && <p className="error">{err}</p>}
+
+      {/* actions */}
+      <div className="wp-actions">
+        {her && p.type === "sp" && p.spPlan && p.status === "planned" && <button className="primary wide" onClick={() => startPlanWorkout(p.spPlan!, today)}>Start Day {p.spPlan.day}</button>}
+        {her && p.type === "practice" && p.practice?.plan?.exercises.length && p.status === "planned" ? (
+          <button className="primary wide" onClick={() => startWorkout({ ...p.practice!.plan!, key: `practice-${p.practice!.id}`, name: p.practice!.plan!.name || sessionTitle(p.practice!), estMinutes: p.practice!.minutes }, p.practice!.date)}>Start this practice</button>
+        ) : null}
+        {dad && p.type === "practice" && <button className="wide" onClick={() => setSheet("edit")}>Edit practice (time, place, drills)</button>}
+        {p.type === "sp" && p.status === "planned" && <button className="wide" onClick={() => setSheet("move")}>Move to another day</button>}
+      </div>
+
+      {/* videos */}
+      <section className="card">
+        <div className="row between"><h2 style={{ margin: 0 }}>Videos</h2>{p.clips.length > 0 && <span className="small muted">{p.clips.length}</span>}</div>
+        <div style={{ marginTop: 10 }}>
+          <RecordButton athleteId={athleteId} link={{ sessionId: p.sessionKey, date: p.date && p.date <= today ? p.date : today, kind: p.type === "practice" ? undefined : "workout", note: p.type === "gym" ? p.title : undefined }}
+            label="Record a clip" onAdded={() => load()} />
+        </div>
+        {p.clips.length > 0 && <div className="clip-grid" style={{ marginTop: 10 }}>{p.clips.map((c) => <ClipThumb key={c.id} c={c} onClick={() => setClip(c)} />)}</div>}
+      </section>
+
+      {/* gym day notes */}
+      {p.type === "gym" && <GymNotes date={p.ref} gym={p.gym} worked={r.gymWorked} canEdit={her || dad} dad={dad} uq={uq} onSaved={load} />}
+
+      {/* what she logged */}
+      {p.workout && (
+        <section className="card">
+          <div className="row between"><h2 style={{ margin: 0 }}>Logged</h2><Link href={`/history/${p.workout.id}${athleteId ? `?user=${athleteId}` : ""}`} className="small">Details &amp; edit ›</Link></div>
+          {p.workout.exercises.map((e, i) => {
+            const x = getExercise(e.exerciseId);
+            const sets = e.sets.filter((s) => s.type !== "warmup").map((s) => formatSet(x?.kind ?? "reps", s)).filter(Boolean);
+            return (
+              <div key={i} className="sp-ex">
+                <span><b>{x?.name ?? e.exerciseId}</b>{e.rir != null ? <span className="small muted"> · RIR {e.rir}</span> : null}{e.notes ? <><br /><span className="small muted">{e.notes}</span></> : null}</span>
+                <span className="small muted" style={{ textAlign: "right" }}>{sets.length ? sets.join(", ") : "skipped"}</span>
+              </div>
+            );
+          })}
+          {p.workout.notes && <p className="small" style={{ marginBottom: 0 }}><b>{p.type === "sp" ? "Reflection" : "Notes"}:</b> {p.workout.notes}</p>}
+          {p.sheet && <p className="small muted" style={{ marginBottom: 0 }}>Spencer&rsquo;s sheet: {p.sheet}</p>}
+        </section>
+      )}
+
+      {/* practice: plan + rating */}
+      {p.type === "practice" && p.practice && (<>
+        <section className="card">
+          <h2 style={{ marginTop: 0 }}>{p.practice.plan?.name || "Drill plan"}</h2>
+          {p.practice.focus.length > 0 && <p className="small muted" style={{ marginTop: 0 }}>Working on: {p.practice.focus.join(", ")}</p>}
+          {p.practice.plan?.exercises.length ? p.practice.plan.exercises.map((e, i) => (
+            <div key={i} className="sp-ex">
+              <button className="link" onClick={() => setInfo(e.exerciseId)}>{getExercise(e.exerciseId)?.name ?? e.exerciseId} <span className="small" aria-hidden>ⓘ</span></button>
+              <span className="small muted">{e.sets ? `${e.sets}×` : ""}{e.count ?? e.repsMax ?? (e.seconds ? (e.seconds >= 60 ? `${Math.round(e.seconds / 60)} min` : `${e.seconds}s`) : "")}</span>
+            </div>
+          )) : <p className="small muted">No drills yet{dad ? " — tap Edit practice." : "."}</p>}
+          {p.practice.notes && <p className="small"><b>Dad&rsquo;s notes:</b> {p.practice.notes}</p>}
+        </section>
+        {p.practice.date <= today && p.practice.status !== "skipped" && (
+          <section className="card"><RecapForm athleteId={r.athlete.id} session={p.practice} mine={her} onSaved={() => load()} /></section>
+        )}
+      </>)}
+
+      {/* Spencer: the plan for that day */}
+      {p.type === "sp" && p.spPlan && (
+        <section className="card">
+          <h2 style={{ marginTop: 0 }}>The plan</h2>
+          {p.spPlan.targets.length > 0 && <p className="small muted" style={{ marginTop: 0 }}>{p.spPlan.targets.join(" · ")}</p>}
+          {Object.entries(p.spPlan.exercises.reduce<Record<string, typeof p.spPlan.exercises>>((a, e) => { (a[e.section] ??= []).push(e); return a; }, {})).map(([sec, list]) => (
+            <div key={sec}>
+              <div className="eyebrow" style={{ margin: "10px 0 2px" }}>{SECTION[sec] ?? sec}</div>
+              {list.map((e) => (
+                <div key={e.key} className="sp-ex">
+                  <button className="link" onClick={() => setInfo(e.exerciseId)}>{e.name} <span className="small" aria-hidden>ⓘ</span></button>
+                  <span className="small muted" style={{ textAlign: "right" }}>{e.text}{e.rir ? ` · RIR ${e.rir}` : ""}{e.load.label ? <><br /><b className="accent-text">{e.load.label}</b></> : null}{e.note ? <><br /><i>{e.note}</i></> : null}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+          <Link href={`/spencer${q}`} className="small" style={{ display: "block", marginTop: 8 }}>Whole block ›</Link>
+        </section>
+      )}
+
+      {info && <ExerciseSheet id={info} onClose={() => setInfo(null)} />}
+      {clip && <ClipSheet clip={clip} q={athleteId ? `?user=${athleteId}` : ""} canEdit onClose={() => setClip(null)} onChanged={() => load()} />}
+      {sheet === "edit" && p.practice && <SessionEditor athleteId={r.athlete.id} initial={p.practice} canStart={false} onClose={() => setSheet(null)} onChanged={() => load()} />}
+      {sheet === "move" && <MoveDay current={p.date} ref_={p.ref} moved={p.moved} athleteId={r.athlete.id} onClose={() => setSheet(null)} onSaved={() => load()} />}
+    </main>
+  );
+}
+
+function GymNotes({ date, gym, worked, canEdit, dad, uq, onSaved }: { date: string; gym: GymLog | null; worked: string[]; canEdit: boolean; dad: boolean; uq: string; onSaved: () => void }) {
+  const [g, setG] = useState<GymLog>(gym ?? { date, worked: [], note: "", feel: null, lifts: [], dadNote: "", at: "" });
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const set = (x: Partial<GymLog>) => { setG({ ...g, ...x }); setDirty(true); };
+  async function save() {
+    setBusy(true);
+    try { const r = await api<{ gym: GymLog }>(`/api/w?${uq.slice(1)}`, { body: { action: "gym", ...g } }); setG(r.gym); setDirty(false); onSaved(); } finally { setBusy(false); }
+  }
+  return (
+    <section className="card">
+      <h2 style={{ marginTop: 0 }}>What we worked on</h2>
+      <div className="chips">{worked.map((w) => <button key={w} disabled={!canEdit} className={`chip ${g.worked.includes(w) ? "on" : ""}`} onClick={() => set({ worked: g.worked.includes(w) ? g.worked.filter((x) => x !== w) : [...g.worked, w] })}>{w}</button>)}</div>
+      <div className="field-label" style={{ marginTop: 12 }}>How it felt</div>
+      <div className="chips">{[1, 2, 3, 4, 5].map((v) => <button key={v} disabled={!canEdit} className={`chip ${g.feel === v ? "on" : ""}`} onClick={() => set({ feel: g.feel === v ? null : v })}>{FEEL[v]}</button>)}</div>
+      <div className="field-label" style={{ marginTop: 12 }}>Key lifts (optional)</div>
+      {g.lifts.map((l, i) => (
+        <div key={i} className="lift-row">
+          <input className="note-input" placeholder="e.g. Back squat" value={l.name} onChange={(e) => set({ lifts: g.lifts.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+          <NumberInput aria-label="Weight (lb)" placeholder="lb" value={l.weight} decimals={1} onChange={(v) => set({ lifts: g.lifts.map((x, j) => (j === i ? { ...x, weight: v } : x)) })} />
+          <NumberInput aria-label="Reps" placeholder="reps" value={l.reps} decimals={0} onChange={(v) => set({ lifts: g.lifts.map((x, j) => (j === i ? { ...x, reps: v } : x)) })} />
+          <button className="link" aria-label="Remove lift" onClick={() => set({ lifts: g.lifts.filter((_, j) => j !== i) })}>✕</button>
+        </div>
+      ))}
+      {canEdit && <button className="link small" onClick={() => set({ lifts: [...g.lifts, { name: "", weight: null, reps: null }] })}>+ Add a lift</button>}
+      <textarea rows={3} style={{ marginTop: 10 }} disabled={!canEdit} placeholder="What did Spencer have you do? Anything to remember?" value={g.note} onChange={(e) => set({ note: e.target.value })} />
+      {(dad || g.dadNote) && <textarea rows={2} disabled={!dad} placeholder="Dad's note" value={g.dadNote} onChange={(e) => set({ dadNote: e.target.value })} />}
+      {canEdit && <button className="primary wide" style={{ marginTop: 8 }} disabled={busy || !dirty} onClick={save}>{busy ? "Saving…" : dirty ? "Save" : g.at ? "Saved ✓" : "Save"}</button>}
+    </section>
+  );
+}
+
+function MoveDay({ current, ref_, moved, athleteId, onClose, onSaved }: { current: string | null; ref_: string; moved: boolean; athleteId: string; onClose: () => void; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const today = localDate();
+  const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() + i); return d.toLocaleDateString("en-CA"); });
+  async function move(date: string | null) {
+    setBusy(true);
+    try { await api(`/api/spencer?user=${athleteId}`, { body: { action: "move", session: ref_, date } }); onSaved(); onClose(); } catch { setBusy(false); }
+  }
+  return (
+    <Sheet title="Move this session" onClose={onClose}>
+      <div className="chips">
+        {days.map((d) => <button key={d} disabled={busy} className={`chip ${d === current ? "on" : ""}`} onClick={() => move(d)}>{new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</button>)}
+      </div>
+      {moved && <button className="wide" style={{ marginTop: 10 }} disabled={busy} onClick={() => move(null)}>Back to the suggested day</button>}
+    </Sheet>
+  );
+}

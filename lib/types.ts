@@ -158,6 +158,7 @@ export type Workout = {
 };
 
 export type WorkoutSummary = Pick<Workout, "id" | "date" | "name" | "startedAt" | "endedAt"> & {
+  routineKey?: string | null;
   volume: number;
   sets: number;
   prs: number;

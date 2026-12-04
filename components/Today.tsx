@@ -225,7 +225,8 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
         <section key={`gym${i}`} className="card gym-card">
           <div className="row between"><b>{b.label || "Gym with Spencer"}</b><span className="small muted">{fmtTime(b.start)}–{fmtTime(b.end)}</span></div>
           <p className="small muted" style={{ margin: "4px 0 8px" }}>Record a lift or drill — it&rsquo;s saved to {self ? "your" : "her"} Videos (and the shared album if you want).</p>
-          <RecordButton athleteId={self ? undefined : d.user.id} link={{ kind: "workout", date, note: b.label || "Gym with Spencer" }} label="Record a clip" />
+          <RecordButton athleteId={self ? undefined : d.user.id} link={{ kind: "workout", date, note: b.label || "Gym with Spencer", sessionId: `gym:${date}` }} label="Record a clip" />
+          <Link href={`/w/gym/${date}${self ? "" : `?user=${d.user.id}`}`} className="small" style={{ display: "block", marginTop: 8 }}>Notes &amp; all videos from today →</Link>
         </section>
       ))}
       {r?.urgent && <div className="card urgent"><b>Stop.</b> {r.urgent}</div>}
@@ -461,7 +462,10 @@ function SpencerCard({ d, plan, date, self }: { d: TodayRes; plan: SessionPlan; 
         ))}
       </div>
       {self && <button className="primary big wide row" style={{ justifyContent: "center", gap: 8, marginTop: 12 }} onClick={() => startPlanWorkout(plan, date)}><IconPlay size={18} />Start Day {plan.day}</button>}
-      <Link href={`/spencer${q}`} className="small" style={{ display: "block", marginTop: 10 }}>Whole block, demos &amp; sheet sync →</Link>
+      <div className="row" style={{ gap: 14, marginTop: 10 }}>
+        <Link href={`/w/sp/w${plan.week}d${plan.day}${q}`} className="small">Session page (videos, notes) →</Link>
+        <Link href={`/spencer${q}`} className="small">Whole block →</Link>
+      </div>
     </section>
   );
 }

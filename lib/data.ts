@@ -31,7 +31,7 @@ export async function putWorkout(uid: string, w: Workout) {
   await db().set(`workout:${uid}:${w.id}`, w);
   const list = (await listWorkouts(uid)).filter((x) => x.id !== w.id);
   list.unshift({
-    id: w.id, date: w.date, name: w.name, startedAt: w.startedAt, endedAt: w.endedAt,
+    id: w.id, date: w.date, name: w.name, startedAt: w.startedAt, endedAt: w.endedAt, routineKey: w.routineKey ?? null,
     volume: w.stats.volume, sets: w.stats.sets, prs: w.stats.prs.length, watch: !!w.watch,
   });
   list.sort((a, b) => b.startedAt.localeCompare(a.startedAt));

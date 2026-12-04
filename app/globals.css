@@ -724,3 +724,9 @@ label.reel-range { flex-direction: row; align-items: center; }
 .aw-title small { font-weight: 400; color: var(--muted); font-size: 12px; }
 .aw-chev { color: var(--muted); }
 .aw-item .rec-btns { margin-top: 6px; }
+.aw-past .aw-item { display: block; text-decoration: none; color: inherit; }
+.wp-actions { display: grid; gap: 8px; margin: 14px 0; }
+.wp-actions:empty { display: none; }
+.gym-card .row a { font-size: 13px; }
+.lift-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 60px 24px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.lift-row input { width: 100%; min-width: 0; margin: 0; }

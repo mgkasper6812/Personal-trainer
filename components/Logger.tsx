@@ -228,7 +228,7 @@ export default function Logger() {
         onRemove={() => update((x) => ({ ...x, exercises: x.exercises.filter((_, i) => i !== ei) }))}
         onInfo={() => setInfo(ex.exerciseId)}
         onRadar={() => setRadar(ei)}
-        clipLink={{ exerciseId: ex.exerciseId, workoutId: w.id, date: w.date, sessionId: w.routineKey?.startsWith("practice-") ? w.routineKey.slice(9) : null }}
+        clipLink={{ exerciseId: ex.exerciseId, workoutId: w.id, date: w.date, sessionId: w.routineKey?.startsWith("practice-") ? w.routineKey.slice(9) : w.routineKey?.startsWith("sp:") ? w.routineKey : null }}
       /></Fragment>)}
       {radar !== null && w.exercises[radar] && <RadarImport kind={w.exercises[radar].target?.radar ?? radarFor(w.exercises[radar].exerciseId) ?? (getExercise(w.exercises[radar].exerciseId)?.kind === "throws" ? "throw" : "ev")}
         onClose={() => setRadar(null)} onDone={(r, kind) => update((x) => ({ ...x, exercises: x.exercises.map((e, i) => i === radar

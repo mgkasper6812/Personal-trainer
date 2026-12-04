@@ -56,6 +56,11 @@ export default function WorkoutDetail({ id, viewUser, justFinished }: { id: stri
       <BackButton fallback={viewUser ? `/history?user=${viewUser}` : "/history"} label={justFinished ? "Done" : "Back"} />
       {justFinished && <div className="card done-banner"><h2>Workout complete</h2><p className="small">{w.stats.prs.length ? `${w.stats.prs.length} new record${w.stats.prs.length > 1 ? "s" : ""}!` : "Logged. Consistency wins."}</p></div>}
       <h1 style={{ marginBottom: 2 }}>{w.name}</h1>
+      {(() => {
+        const sp = w.routineKey?.match(/^sp:\w+:(w\d+d\d+)$/);
+        const href = sp ? `/w/sp/${sp[1]}` : w.routineKey?.startsWith("practice-") ? `/w/practice/${w.date}.${w.routineKey.slice(9)}` : null;
+        return href ? <Link href={`${href}${viewUser ? `?user=${viewUser}` : ""}`} className="small">Open the workout page (videos, plan, notes) ›</Link> : null;
+      })()}
       <p className="small muted" style={{ marginTop: 0 }}>{new Date(w.startedAt).toLocaleString(undefined, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</p>
       <div className="stats">
         <div className="stat"><b>{fmtClock(dur)}</b>time{r.self && <button className="link small" style={{ display: "block", margin: "2px auto 0", minHeight: 0, padding: 0 }}

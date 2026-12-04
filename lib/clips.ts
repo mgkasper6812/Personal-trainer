@@ -75,3 +75,13 @@ export function metricsForKind(kind: ClipKind): MetricKey[] {
 export const clipTitle = (c: Pick<Clip, "exerciseId" | "kind">) => (c.exerciseId && getExercise(c.exerciseId)?.name) || CLIP_KIND_LABEL[c.kind];
 export const playSrc = (c: Pick<Clip, "id">, share?: string) => `/api/clips/play?id=${c.id}${share ? `&t=${share}` : ""}`;
 export const posterSrc = (c: Pick<Clip, "id">, share?: string) => `/api/clips/poster?id=${c.id}${share ? `&t=${share}` : ""}`;
+
+/** The workout page a clip belongs to (gym day, Spencer session, practice with Dad), if any. */
+export function clipHome(c: Pick<Clip, "sessionId" | "date">): string | null {
+  const sid = c.sessionId;
+  if (!sid) return null;
+  if (sid.startsWith("gym:")) return `/w/gym/${sid.slice(4)}`;
+  const sp = sid.match(/^sp:\w+:w(\d+)d(\d+)$/);
+  if (sp) return `/w/sp/w${sp[1]}d${sp[2]}`;
+  return `/w/practice/${c.date}.${sid}`;
+}
