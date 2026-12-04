@@ -13,6 +13,7 @@ import SessionEditor, { DrillLibrary } from "./PracticeSession";
 import TrainerImport from "./TrainerImport";
 import RecordButton from "./ClipRecorder";
 import CalendarLink from "./CalendarLink";
+import { EventsCard } from "./Numbers";
 import { Chips, Stepper } from "./ui";
 
 type Slot = { key: string; week: number; day: number; title: string; lower: boolean; date: string; done: boolean; moved: boolean };
@@ -347,6 +348,7 @@ function AthleteWeek({ d, today, load, setMonday, err }: { d: WeekRes; today: st
         <button className="small" style={{ flex: 1 }} onClick={() => setSheet({ k: "usual" })}>Edit my usual schedule</button>
       </div>
       <PastList athleteId={d.athlete.id} today={today} dad={false} />
+      <EventsCard />
       <CalendarLink athleteId={d.athlete.id} dad={false} />
       <p className="small muted">Tap anything for its page: plan, videos, notes. Practices are planned by Dad; Spencer&rsquo;s home sessions are pencilled in around school and the gym.</p>
       {sheet?.k === "session" && <SessionEditor key={sheet.s.id} athleteId={d.athlete.id} initial={sheet.s} canStart readOnly onClose={() => setSheet(null)} onChanged={load} />}

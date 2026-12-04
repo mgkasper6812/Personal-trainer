@@ -260,6 +260,11 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
   const [test, setTest] = useState(false);
   const clips = useClips(viewUser ?? undefined);
   const [clip, setClip] = useState<Clip | null>(null);
+  const [openMetric, setOpenMetric] = useState<string | null>(null);
+  const [badges, setBadges] = useState(false);
+  const [tab, setTab] = useState<"numbers" | "videos" | "recruiting">("numbers");
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get("tab"); if (t === "videos" || t === "recruiting") setTab(t); }, []);
+  const pickTab = (t: "numbers" | "videos" | "recruiting") => { setTab(t); const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u.toString()); };
   const q = viewUser ? `?user=${viewUser}` : "";
   const load = useCallback(() => api<NumbersRes>(`/api/numbers?today=${localDate()}${viewUser ? `&user=${viewUser}` : ""}`).then(setD, (e) => setErr(e.message)), [viewUser]);
   useEffect(() => { load(); }, [load]);
@@ -273,39 +278,69 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
   return (
     <main>
       {!d.self && <BackButton fallback="/family" />}
-      <div className="row between" style={{ marginBottom: 12 }}>
+      <div className="row between" style={{ marginBottom: 10 }}>
         <h1 style={{ margin: 0 }}>{d.self ? "Progress" : `${d.athlete.name}'s progress`}</h1>
-        <span className="row" style={{ gap: 12 }}><Link href={`/progress${q}`} className="small">Records ›</Link></span>
+        {tab === "numbers" && <Link href={`/progress${q}`} className="small">Records ›</Link>}
       </div>
-      <PlayerCard d={d} />
+      <div className="seg-tabs" role="tablist">
+        {(["numbers", "videos", "recruiting"] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => pickTab(t)}>{t === "numbers" ? "Numbers" : t === "videos" ? "Videos" : "Recruiting"}</button>
+        ))}
+      </div>
       {err && <p className="error">{err}</p>}
-      <div className="section-label row between"><span>{d.self ? "My numbers" : "Numbers"}</span>
-        <span className="row" style={{ gap: 12 }}><button className="link small" onClick={() => setTest(true)}>+ Test results</button><button className="link small" onClick={() => setRadar(true)}>+ Pocket Radar</button></span></div>
+
+      {tab === "numbers" && (<>
+        <div className="row" style={{ gap: 8, margin: "12px 0" }}>
+          <button className="small" style={{ flex: 1 }} onClick={() => setTest(true)}>+ Test results</button>
+          <button className="small" style={{ flex: 1 }} onClick={() => setRadar(true)}>+ Pocket Radar</button>
+        </div>
+        <div className="num-tiles">
+          {[...withData, ...empty].map((m) => {
+            const st = levelStatus(m, m.best);
+            const goalLeft = m.goal != null && m.best != null ? Math.round((m.lower ? m.best - m.goal : m.goal - m.best) * 100) / 100 : null;
+            return (
+              <button key={m.key} className={`num-tile ${m.best == null ? "empty" : ""}`} onClick={() => setOpenMetric(m.key)}>
+                <span className="nt-label">{m.short}</span>
+                <span className="nt-val"><b>{fmtNum(m.best, m.decimals)}</b>{m.best != null && <small>{m.unit}</small>}</span>
+                <span className="nt-sub">{m.best == null ? "No reading yet" : goalLeft != null && goalLeft > 0 ? `${fmtNum(goalLeft, m.decimals)} to goal` : goalLeft != null ? "Goal hit ✓" : st?.reached ? `${st.reached.label} range` : "Below range"}</span>
+              </button>
+            );
+          })}
+        </div>
+        <button className="badge-row" onClick={() => setBadges(true)}>
+          <span>★ {d.progress.badges.filter((x) => x.earned).length} of {d.progress.badges.length} badges</span><span>›</span>
+        </button>
+        <p className="small muted">{BENCH_NOTE}</p>
+      </>)}
+
+      {tab === "videos" && <HighlightsAndClips clips={clips.data?.clips ?? []} q={q} onChanged={() => clips.load()} />}
+
+      {tab === "recruiting" && (<>
+        <div style={{ marginTop: 12 }}><PlayerCard d={d} /></div>
+        <Recruiting d={d} highlights={highlights} onShare={(on) => post({ action: "share", on })} />
+      </>)}
+
       {test && <TestSheet metrics={d.metrics} onClose={() => setTest(false)} onSave={async (b) => { await api(`/api/numbers${q}`, { body: { action: "test", ...b } }); load(); }} />}
       {radar && <RadarImport title="Pocket Radar session" action="Save session" onClose={() => setRadar(false)}
         onDone={async (readings, kind) => { await api("/api/radar", { body: { action: "save", kind, readings, date: localDate(), ...(viewUser ? { user: viewUser } : {}) } }); load(); }} />}
-      {[...withData, ...empty].map((m) => <MetricCard key={m.key} m={m} canEdit onGoal={(v) => post({ action: "goal", key: m.key, value: v })} video={bestVideo(m)} onVideo={setClip} target={d.athlete.targetLevel} />)}
+      {openMetric && (() => { const m = d.metrics.find((x) => x.key === openMetric)!; return (
+        <Sheet title={m.label} onClose={() => setOpenMetric(null)}>
+          <MetricCard m={m} canEdit onGoal={(v) => post({ action: "goal", key: m.key, value: v })} video={bestVideo(m)} onVideo={setClip} target={d.athlete.targetLevel} />
+        </Sheet>); })()}
+      {badges && <Sheet title="Badges" onClose={() => setBadges(false)}><Badges list={d.progress.badges} /></Sheet>}
       {clip && <ClipSheet clip={clip} q={clips.q} canEdit onClose={() => setClip(null)} onChanged={() => clips.load()} />}
-      <p className="small muted">{BENCH_NOTE}</p>
-      <Events d={d} onSave={(events) => post({ action: "events", events })} />
-      <Badges list={d.progress.badges} />
-      {d.recaps.length > 0 && (
-        <section className="card">
-          <span className="eyebrow">Practice log</span>
-          {d.recaps.map((r) => (
-            <div key={r.id} className="recap-row">
-              <div className="row between"><b>{r.title}</b><span className="small muted">{short(r.date)}{r.rating ? ` · ${FEEL[r.rating - 1]}` : ""}</span></div>
-              {r.clicked.length > 0 && <div className="small">Clicked: {r.clicked.join(", ")}</div>}
-              {r.note && <div className="small">“{r.note}”</div>}
-              {r.dadNote && <div className="small muted">Dad: {r.dadNote}</div>}
-            </div>
-          ))}
-        </section>
-      )}
-      <HighlightsAndClips clips={clips.data?.clips ?? []} q={q} onChanged={() => clips.load()} />
-      <Recruiting d={d} highlights={highlights} onShare={(on) => post({ action: "share", on })} />
     </main>
   );
+}
+
+/** Tournaments & showcases (shown on her Week): loads and saves on its own. */
+export function EventsCard({ viewUser }: { viewUser?: string }) {
+  const [d, setD] = useState<NumbersRes | null>(null);
+  const q = viewUser ? `?user=${viewUser}` : "";
+  const load = useCallback(() => api<NumbersRes>(`/api/numbers?today=${localDate()}${viewUser ? `&user=${viewUser}` : ""}`).then(setD, () => {}), [viewUser]);
+  useEffect(() => { load(); }, [load]);
+  if (!d) return null;
+  return <Events d={d} onSave={async (events) => { await api(`/api/numbers${q}`, { body: { action: "events", events } }); load(); }} />;
 }
 
 /** Her highlight videos and best clips, plus the way to make a new one and to see every clip. */
