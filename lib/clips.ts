@@ -81,7 +81,9 @@ export const posterSrc = (c: Pick<Clip, "id">, share?: string) => `/api/clips/po
 export function clipHome(c: Pick<Clip, "sessionId" | "date">): string | null {
   const sid = c.sessionId;
   if (!sid) return null;
-  if (sid.startsWith("gym:")) return `/w/gym/${sid.slice(4)}`;
+  const blk = sid.match(/^(gym|lesson|team):(\d{4}-\d{2}-\d{2})$/);
+  if (blk) return `/w/${blk[1]}/${blk[2]}`;
+  if (sid.startsWith("own:")) return `/w/own/${sid.slice(4)}`;
   const sp = sid.match(/^sp:\w+:w(\d+)d(\d+)$/);
   if (sp) return `/w/sp/w${sp[1]}d${sp[2]}`;
   return `/w/practice/${c.date}.${sid}`;

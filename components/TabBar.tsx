@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { fmtClock, loadActive } from "@/lib/workout-client";
-import { IconCalendar, IconChat, IconFork, IconHome, IconPlus, IconTrain, IconTrophy } from "./icons";
+import { IconCalendar, IconPlay, IconChat, IconFork, IconHome, IconPlus, IconTrain, IconTrophy } from "./icons";
 import LogSheet, { openLog } from "./LogSheet";
 
 export default function TabBar({ role }: { role: "parent" | "athlete" }) {
@@ -32,17 +32,19 @@ export default function TabBar({ role }: { role: "parent" | "athlete" }) {
         </Link>
       )}
       <nav className="tabbar" aria-label="Main">
-        <Link href="/today" className={on(["/today"])}><IconHome />Home</Link>
+        <Link href="/today" className={on(["/today", "/coach"])}><IconHome />{role === "parent" ? "Home" : "Today"}</Link>
         {role === "parent"
           ? <Link href="/routines" className={on(["/routines", "/exercise"])}><IconTrain />Train</Link>
-          : <Link href="/week" className={on(["/week", "/routines", "/exercise", "/w/", "/spencer", "/history"])}><IconCalendar />Week</Link>}
+          : <Link href="/week" className={on(["/week", "/routines", "/exercise", "/w/", "/spencer", "/history"])}><IconCalendar />Train</Link>}
         <button className="fab" aria-label={role === "parent" ? "Log food, weight, workout and more" : "Log a workout, practice and more"} onClick={() => openLog()}><IconPlus size={28} /></button>
         {role === "parent"
           ? <Link href="/meals" className={on(["/meals"])}><IconFork />Meals</Link>
-          : <Link href="/numbers" className={on(["/numbers", "/progress", "/clips"])}><IconTrophy />Progress</Link>}
-        <Link href="/coach" className={on(["/coach"])} aria-label={unread ? `Coach, ${unread} new` : "Coach"}>
-          <span className="tab-badge-wrap"><IconChat />{unread > 0 && <span className="tab-badge">{unread > 9 ? "9+" : unread}</span>}</span>Coach
-        </Link>
+          : <Link href="/numbers" className={on(["/numbers", "/progress"])}><IconTrophy />Progress</Link>}
+        {role === "parent" ? (
+          <Link href="/coach" className={on(["/coach"])} aria-label={unread ? `Coach, ${unread} new` : "Coach"}>
+            <span className="tab-badge-wrap"><IconChat />{unread > 0 && <span className="tab-badge">{unread > 9 ? "9+" : unread}</span>}</span>Coach
+          </Link>
+        ) : <Link href="/clips" className={on(["/clips"])}><IconPlay />Videos</Link>}
       </nav>
       <LogSheet role={role} />
     </>

@@ -1,3 +1,4 @@
+import { clipSessions } from "@/lib/session-page";
 import { head } from "@vercel/blob";
 import { requireUser } from "@/lib/auth";
 import { ALL_CLIP_KINDS, CLIP_KIND_LABEL, clipTitle, kindForExercise, metricForExercise, type Clip, type ClipKind } from "@/lib/clips";
@@ -25,7 +26,8 @@ export const GET = handle(async (req) => {
   const w = await who(req);
   if (w.err) return w.err;
   const clips = await getClips(w.athlete.id);
-  return ok({ athlete: { id: w.athlete.id, name: w.athlete.name }, clips, share: await getShareToken(w.athlete.id), storage: storageReady() });
+  const today = new Date().toISOString().slice(0, 10);
+  return ok({ athlete: { id: w.athlete.id, name: w.athlete.name }, clips, sessions: await clipSessions(w.athlete.id, clips, today), share: await getShareToken(w.athlete.id), storage: storageReady() });
 });
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);

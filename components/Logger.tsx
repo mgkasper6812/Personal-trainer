@@ -18,6 +18,7 @@ import { ExerciseSheet } from "./ExerciseInfo";
 import { NumberInput } from "./ui";
 import RadarImport from "./RadarImport";
 import RecordButton from "./ClipRecorder";
+import QuickCheckIn from "./QuickCheckIn";
 import { applyReadings, RADAR_LABEL, radarFor, radarNote } from "@/lib/radar";
 
 const NEXT_TYPE: Record<SetType, SetType> = { normal: "warmup", warmup: "drop", drop: "failure", failure: "normal" };
@@ -45,6 +46,7 @@ export default function Logger() {
   const [menu, setMenu] = useState<number | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [radar, setRadar] = useState<number | null>(null);
+  const [edit, setEdit] = useState<{ ei: number; si: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   const rang = useRef<number | null>(null);
@@ -197,6 +199,7 @@ export default function Logger() {
           <button className="primary big wide row" style={{ justifyContent: "center", gap: 8 }} onClick={startNow}><IconPlay size={18} />Start now</button>
           <button className="wide" onClick={logPast}>Already done? Log it from your Watch or another app</button>
           <p className="small muted" style={{ margin: "8px 0 0", textAlign: "center" }}>The clock starts when you tap Start — or when you tick your first set.</p>
+          <QuickCheckIn />
         </section>
       )}
       {past && (
@@ -220,7 +223,7 @@ export default function Logger() {
         <ExerciseCard ex={ex} ei={ei} stats={stats[ex.exerciseId]}
         onRir={(v) => update((x) => ({ ...x, exercises: x.exercises.map((e, i) => i === ei ? { ...e, rir: v } : e) }))}
         menuOpen={menu === ei} setMenu={(o) => setMenu(o ? ei : null)}
-        onField={setField} onToggle={toggleDone} onAddSet={addSet} onRemoveSet={removeSet}
+        onField={setField} onToggle={toggleDone} onAddSet={addSet} onRemoveSet={removeSet} onEditSet={(si) => setEdit({ ei, si })}
         onNotes={(v) => update((x) => ({ ...x, exercises: x.exercises.map((e, i) => i === ei ? { ...e, notes: v } : e) }))}
         onRest={(v) => update((x) => ({ ...x, exercises: x.exercises.map((e, i) => i === ei ? { ...e, restSec: v } : e) }))}
         onSuperset={(v) => update((x) => ({ ...x, exercises: x.exercises.map((e, i) => i === ei ? { ...e, superset: v } : e) }))}
@@ -234,6 +237,16 @@ export default function Logger() {
         onClose={() => setRadar(null)} onDone={(r, kind) => update((x) => ({ ...x, exercises: x.exercises.map((e, i) => i === radar
           ? { ...e, sets: applyReadings(e.sets, kind, r), notes: [e.notes, radarNote(kind, r)].filter(Boolean).join(" · ") } : e) }))} />}
       {info && <ExerciseSheet id={info} onClose={() => setInfo(null)} />}
+      {edit && w.exercises[edit.ei]?.sets[edit.si] && (() => {
+        const ex = w.exercises[edit.ei]; const e = getExercise(ex.exerciseId)!; const st = ex.sets[edit.si];
+        const working = ex.sets.slice(0, edit.si + 1).filter((x) => x.type !== "warmup").length;
+        const prevSet = stats[ex.exerciseId]?.last?.sets.filter((x) => x.type !== "warmup")[working - 1];
+        return <SetEditor name={e.name} kind={e.kind} n={edit.si + 1} set={st} prev={prevSet} target={ex.plan?.sets[working - 1] ?? (ex.target?.repsMax ?? ex.target?.repsMin ?? null)?.toString() ?? null}
+          prevInWorkout={edit.si > 0 ? ex.sets[edit.si - 1] : undefined}
+          onChange={(p) => setField(edit.ei, edit.si, p)}
+          onDone={() => { if (!st.done) toggleDone(edit.ei, edit.si); const nx = ex.sets.findIndex((x, j) => j > edit.si && !x.done); setEdit(nx >= 0 ? { ei: edit.ei, si: nx } : null); }}
+          onClose={() => setEdit(null)} />;
+      })()}
 
       <button className="wide" onClick={() => setPicker({ mode: "add" })}>+ Add exercise</button>
       {!past && <section className="card" style={{ marginTop: 12 }}>
@@ -243,6 +256,17 @@ export default function Logger() {
         </div>
       </section>}
       {w.routineKey?.startsWith("sp:") && <div className="field-label" style={{ marginTop: 12 }}>Reflection for Spencer (goes in his sheet)</div>}
+      <div className="chips quick-tags" style={{ marginTop: 10 }}>
+        {["Felt strong", "Heavy", "Easy", "Tired", "Tight", "Pain"].map((t) => {
+          const on = w.notes.split(/ · |\n/).some((x) => x.trim() === t);
+          return <button key={t} className={`chip ${on ? "on" : ""}`} onClick={() => update((x) => {
+            const parts = x.notes ? x.notes.split(" · ").filter(Boolean) : [];
+            const next = on ? parts.filter((p) => p.trim() !== t) : [...parts, t];
+            return { ...x, notes: next.join(" · ") };
+          })}>{t}</button>;
+        })}
+      </div>
+      {w.notes.split(" · ").includes("Pain") && <p className="small why">Where does it hurt? Add it below (e.g. &ldquo;right shoulder, sharp on throws&rdquo;), and tell Dad.</p>}
       <textarea rows={w.routineKey?.startsWith("sp:") ? 3 : 2} placeholder={w.routineKey?.startsWith("sp:") ? "How did it feel? Anything hurt, too easy, too hard?" : "Workout notes"} value={w.notes} onChange={(e) => update((x) => ({ ...x, notes: e.target.value }))} style={{ marginTop: 12 }} />
       <button className="wide danger-text" onClick={discard} style={{ marginTop: 12 }}>Discard workout</button>
 
@@ -269,7 +293,7 @@ export default function Logger() {
 
 function ExerciseCard(props: {
   ex: ActiveExercise; ei: number; stats?: ExerciseStats; menuOpen: boolean; setMenu: (o: boolean) => void;
-  onField: (ei: number, si: number, p: Partial<LoggedSet>) => void; onToggle: (ei: number, si: number) => void;
+  onField: (ei: number, si: number, p: Partial<LoggedSet>) => void; onToggle: (ei: number, si: number) => void; onEditSet: (si: number) => void;
   onAddSet: (ei: number) => void; onRemoveSet: (ei: number, si: number) => void; onNotes: (v: string) => void;
   onRest: (v: number) => void; onSuperset: (v: string | null) => void; onMove: (d: -1 | 1) => void; onSwap: () => void; onRemove: () => void;
   onInfo: () => void;
@@ -354,15 +378,16 @@ function ExerciseCard(props: {
               <tr key={si} className={s.done ? "done" : ""}>
                 <td><button className={`set-type ${s.type}`} title="Tap to change set type" onClick={() => props.onField(ei, si, { type: NEXT_TYPE[s.type] })}
                   onContextMenu={(ev) => { ev.preventDefault(); if (confirm("Delete this set?")) props.onRemoveSet(ei, si); }}>{label}</button></td>
-                <td className="prev small muted">{prev ? formatSet(e.kind, prev) : "—"}</td>
-                {cols.map((c) => (
-                  <td key={c.key}>
-                    <NumberInput className="cell" decimals={c.key === "seconds" && e.kind === "sprint" ? 2 : c.key === "weight" || c.key === "topSpeed" || c.key === "topEV" || c.key === "minutes" ? 1 : 0}
-                      placeholder={c.key === "reps" ? (ex.plan ? (ex.plan.sets[isWarm ? -1 : ni - 1] ?? "") : String(ex.target?.repsMax ?? ex.target?.repsMin ?? (prev?.reps ?? ""))) : prev?.[c.key] != null ? String(prev[c.key]) : ""}
-                      value={s[c.key] as number | undefined}
-                      onChange={(v) => props.onField(ei, si, { [c.key]: v ?? undefined })} />
-                  </td>
-                ))}
+                <td className="prev small muted">{prev ? <button className="link small prev-copy" title="Use last time's numbers" onClick={() => props.onField(ei, si, Object.fromEntries(cols.map((c) => [c.key, prev[c.key]]).filter(([, x]) => x != null)))}>{formatSet(e.kind, prev)}</button> : "—"}</td>
+                {cols.map((c) => {
+                  const ph = c.key === "reps" ? (ex.plan ? (ex.plan.sets[isWarm ? -1 : ni - 1] ?? "") : String(ex.target?.repsMax ?? ex.target?.repsMin ?? (prev?.reps ?? ""))) : prev?.[c.key] != null ? String(prev[c.key]) : "";
+                  const v = s[c.key] as number | undefined;
+                  return (
+                    <td key={c.key}>
+                      <button className={`cell cell-btn ${v == null ? "ph" : ""}`} onClick={() => props.onEditSet(si)} aria-label={`${c.label}, set ${si + 1}`}>{v != null ? v : ph || "–"}</button>
+                    </td>
+                  );
+                })}
                 <td><button className={`tick ${s.done ? "on" : ""}`} aria-label={s.done ? "Undo set" : "Complete set"} onClick={() => props.onToggle(ei, si)}>✓</button></td>
               </tr>
             );
@@ -393,4 +418,50 @@ function applyCardioShot(exercises: ActiveExercise[], v: Watch | undefined): Act
     return base.map((x, j) => (j === i ? { ...e, fromShot: "filled" as const, notes: [e.notes, notes].filter(Boolean).join(" · "), sets: [cardioSet(v, e.sets[0]), ...e.sets.slice(1).filter((s) => s.done)] } : x));
   }
   return [...base, { exerciseId: cardioExerciseFor(v.activity ?? ""), notes, restSec: 0, superset: null, sets: [cardioSet(v)], fromShot: "added" as const }];
+}
+
+const STEP: Partial<Record<keyof LoggedSet, number[]>> = { weight: [2.5, 5], reps: [1], seconds: [5], minutes: [1], count: [1], topSpeed: [0.5], topEV: [0.5], distance: [1], miles: [0.1], avgHR: [1] };
+/** Big −/+ controls for one set, so she rarely needs the keyboard. "Done" ticks it and moves to the next set. */
+function SetEditor({ name, kind, n, set, prev, prevInWorkout, target, onChange, onDone, onClose }: {
+  name: string; kind: import("@/lib/exercises").ExerciseKind; n: number; set: LoggedSet; prev?: LoggedSet; prevInWorkout?: LoggedSet; target: string | null;
+  onChange: (p: Partial<LoggedSet>) => void; onDone: () => void; onClose: () => void;
+}) {
+  const cols = columns(kind);
+  const targetReps = target ? Number(target.match(/\d+/g)?.map(Number).sort((a, b) => b - a)[0]) || undefined : undefined;
+  const fill = (src?: LoggedSet) => src && onChange(Object.fromEntries(cols.map((c) => [c.key, src[c.key]]).filter(([, x]) => x != null)));
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet set-ed" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`${name} set ${n}`}>
+        <div className="row between"><b>{name} · set {n}</b><button className="link" onClick={onClose}>Close</button></div>
+        {target && <p className="small muted" style={{ margin: "2px 0 0" }}>Target: {target}{prev ? ` · last time ${formatSet(kind, prev)}` : ""}</p>}
+        {cols.map((c) => {
+          const v = set[c.key] as number | undefined;
+          const steps = STEP[c.key] ?? [1];
+          const base = v ?? (c.key === "reps" ? targetReps ?? (prev?.reps as number | undefined) : (prev?.[c.key] as number | undefined)) ?? 0;
+          const bump = (d: number) => onChange({ [c.key]: Math.max(0, Math.round((base + d) * 100) / 100) });
+          return (
+            <div key={c.key} className="se-row">
+              <span className="se-l">{c.label}</span>
+              <div className="se-ctl" style={{ gridTemplateColumns: `repeat(${steps.length}, auto) minmax(90px, 1fr) repeat(${steps.length}, auto)` }}>
+                {[...steps].reverse().map((st) => <button key={`m${st}`} onClick={() => bump(-st)}>−{st}</button>)}
+                <NumberInput className="se-val" value={v ?? null} decimals={c.key === "weight" || c.key === "topSpeed" || c.key === "topEV" || c.key === "miles" ? 1 : 0} placeholder={String(base || "")} onChange={(x) => onChange({ [c.key]: x ?? undefined })} />
+                {steps.map((st) => <button key={`p${st}`} onClick={() => bump(st)}>+{st}</button>)}
+              </div>
+            </div>
+          );
+        })}
+        <div className="row" style={{ gap: 8, marginTop: 8 }}>
+          {prev && <button className="small" style={{ flex: 1 }} onClick={() => fill(prev)}>Same as last time</button>}
+          {prevInWorkout && <button className="small" style={{ flex: 1 }} onClick={() => fill(prevInWorkout)}>Same as set {n - 1}</button>}
+        </div>
+        <button className="primary big wide" style={{ marginTop: 10 }} onClick={() => {
+          // fill blanks from the target / last time, like ticking the set does
+          const p: Partial<LoggedSet> = {};
+          for (const c of cols) if (set[c.key] == null) { const fb = c.key === "reps" ? targetReps ?? prev?.reps : prev?.[c.key]; if (fb != null) (p as Record<string, unknown>)[c.key] = fb; }
+          if (Object.keys(p).length) onChange(p);
+          onDone();
+        }}>{set.done ? "Next set" : "Done ✓"}</button>
+      </div>
+    </div>
+  );
 }

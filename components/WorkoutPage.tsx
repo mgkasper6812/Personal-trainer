@@ -40,7 +40,7 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
   return (
     <main>
       <BackButton fallback={dad ? `/week?athlete=${r.athlete.id}` : "/week"} />
-      <span className="eyebrow">{p.type === "gym" ? "Gym with Spencer" : p.type === "sp" ? `Spencer's plan${p.where ? ` · ${p.where}` : ""}` : "Practice with Dad"}</span>
+      <span className="eyebrow">{({ gym: "Gym with Spencer", lesson: "Hitting lesson", team: "Team practice", own: `Own session${p.where ? ` · ${p.where}` : ""}`, practice: "Practice with Dad" } as Record<string, string>)[p.type] ?? `Spencer's plan${p.where ? ` · ${p.where}` : ""}`}</span>
       <h1 style={{ margin: "2px 0 4px" }}>{p.title}</h1>
       <p className="small muted" style={{ margin: 0 }}>{p.when}{p.type === "practice" && p.where ? ` · ${p.where}` : ""}</p>
       {p.status !== "planned" && <span className={`pill ${p.status === "done" ? "green" : ""}`} style={{ marginTop: 8, display: "inline-block" }}>{p.status === "done" ? "Done" : "Skipped"}</span>}
@@ -60,7 +60,7 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
       <section className="card">
         <div className="row between"><h2 style={{ margin: 0 }}>Videos</h2>{p.clips.length > 0 && <span className="small muted">{p.clips.length}</span>}</div>
         <div style={{ marginTop: 10 }}>
-          <RecordButton athleteId={athleteId} link={{ sessionId: p.sessionKey, date: p.date && p.date <= today ? p.date : today, kind: p.type === "practice" ? undefined : "workout", note: p.type === "gym" ? p.title : undefined }}
+          <RecordButton athleteId={athleteId} link={{ sessionId: p.sessionKey, date: p.date && p.date <= today ? p.date : today, kind: (p.clipKind ?? undefined) as never, note: ["gym", "lesson", "team"].includes(p.type) ? p.title : undefined }}
             label="Record a clip" onAdded={() => load()} />
           <button className="link small" style={{ marginTop: 8 }} onClick={() => setSheet("attach")}>+ Add from Videos (clips already in the app)</button>
           {p.clips.filter((c) => c.kind !== "reel").length > 0 && (
@@ -73,7 +73,7 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
       </section>
 
       {/* gym day notes */}
-      {p.type === "gym" && <GymNotes date={p.ref} gym={p.gym} worked={r.gymWorked} canEdit={her || dad} dad={dad} uq={uq} onSaved={load} />}
+      {["gym", "lesson", "team", "own"].includes(p.type) && <GymNotes type={p.type} refId={p.ref} date={p.date ?? today} gym={p.gym} worked={p.worked} canEdit={her || dad} dad={dad} uq={uq} onSaved={load} />}
 
       {/* what she logged */}
       {p.workout && (
@@ -141,14 +141,14 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
   );
 }
 
-function GymNotes({ date, gym, worked, canEdit, dad, uq, onSaved }: { date: string; gym: GymLog | null; worked: string[]; canEdit: boolean; dad: boolean; uq: string; onSaved: () => void }) {
+function GymNotes({ type, refId, date, gym, worked, canEdit, dad, uq, onSaved }: { type: string; refId: string; date: string; gym: GymLog | null; worked: string[]; canEdit: boolean; dad: boolean; uq: string; onSaved: () => void }) {
   const [g, setG] = useState<GymLog>(gym ?? { date, worked: [], note: "", feel: null, lifts: [], dadNote: "", at: "" });
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (x: Partial<GymLog>) => { setG({ ...g, ...x }); setDirty(true); };
   async function save() {
     setBusy(true);
-    try { const r = await api<{ gym: GymLog }>(`/api/w?${uq.slice(1)}`, { body: { action: "gym", ...g } }); setG(r.gym); setDirty(false); onSaved(); } finally { setBusy(false); }
+    try { const r = await api<{ gym: GymLog }>(`/api/w?${uq.slice(1)}`, { body: { action: "notes", type, ref: refId, ...g } }); setG(r.gym); setDirty(false); onSaved(); } finally { setBusy(false); }
   }
   return (
     <section className="card">
@@ -156,7 +156,7 @@ function GymNotes({ date, gym, worked, canEdit, dad, uq, onSaved }: { date: stri
       <div className="chips">{worked.map((w) => <button key={w} disabled={!canEdit} className={`chip ${g.worked.includes(w) ? "on" : ""}`} onClick={() => set({ worked: g.worked.includes(w) ? g.worked.filter((x) => x !== w) : [...g.worked, w] })}>{w}</button>)}</div>
       <div className="field-label" style={{ marginTop: 12 }}>How it felt</div>
       <div className="chips">{[1, 2, 3, 4, 5].map((v) => <button key={v} disabled={!canEdit} className={`chip ${g.feel === v ? "on" : ""}`} onClick={() => set({ feel: g.feel === v ? null : v })}>{FEEL[v]}</button>)}</div>
-      <div className="field-label" style={{ marginTop: 12 }}>Key lifts (optional)</div>
+      <div className="field-label" style={{ marginTop: 12 }}>Key lifts or numbers (optional)</div>
       {g.lifts.map((l, i) => (
         <div key={i} className="lift-row">
           <input className="note-input" placeholder="e.g. Back squat" value={l.name} onChange={(e) => set({ lifts: g.lifts.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
@@ -166,14 +166,14 @@ function GymNotes({ date, gym, worked, canEdit, dad, uq, onSaved }: { date: stri
         </div>
       ))}
       {canEdit && <button className="link small" onClick={() => set({ lifts: [...g.lifts, { name: "", weight: null, reps: null }] })}>+ Add a lift</button>}
-      <textarea rows={3} style={{ marginTop: 10 }} disabled={!canEdit} placeholder="What did Spencer have you do? Anything to remember?" value={g.note} onChange={(e) => set({ note: e.target.value })} />
+      <textarea rows={3} style={{ marginTop: 10 }} disabled={!canEdit} placeholder={type === "gym" ? "What did Spencer have you do? Anything to remember?" : type === "lesson" ? "Cues to remember from the lesson" : "Anything to remember?"} value={g.note} onChange={(e) => set({ note: e.target.value })} />
       {(dad || g.dadNote) && <textarea rows={2} disabled={!dad} placeholder="Dad's note" value={g.dadNote} onChange={(e) => set({ dadNote: e.target.value })} />}
       {canEdit && <button className="primary wide" style={{ marginTop: 8 }} disabled={busy || !dirty} onClick={save}>{busy ? "Saving…" : dirty ? "Save" : g.at ? "Saved ✓" : "Save"}</button>}
     </section>
   );
 }
 
-function MoveDay({ current, ref_, moved, athleteId, onClose, onSaved }: { current: string | null; ref_: string; moved: boolean; athleteId: string; onClose: () => void; onSaved: () => void }) {
+export function MoveDay({ current, ref_, moved, athleteId, onClose, onSaved }: { current: string | null; ref_: string; moved: boolean; athleteId: string; onClose: () => void; onSaved: () => void }) {
   const [busy, setBusy] = useState(false);
   const today = localDate();
   const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() + i); return d.toLocaleDateString("en-CA"); });

@@ -368,7 +368,7 @@ function PlanCard({ d, date, self }: { d: TodayRes; date: string; self: boolean 
   );
 }
 
-function CheckInForm({ athlete, date, initial, onSaved, onCancel }: { athlete: boolean; date: string; initial: CheckIn | null; onSaved: () => void; onCancel?: () => void }) {
+export function CheckInForm({ athlete, date, initial, onSaved, onCancel }: { athlete: boolean; date: string; initial: CheckIn | null; onSaved: () => void; onCancel?: () => void }) {
   const [c, setC] = useState<Partial<CheckIn> & { weightLb?: number }>(initial ?? { pain: false, sleepHours: 7 });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");

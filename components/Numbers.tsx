@@ -262,9 +262,9 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
   const [clip, setClip] = useState<Clip | null>(null);
   const [openMetric, setOpenMetric] = useState<string | null>(null);
   const [badges, setBadges] = useState(false);
-  const [tab, setTab] = useState<"numbers" | "videos" | "recruiting">("numbers");
-  useEffect(() => { const t = new URLSearchParams(window.location.search).get("tab"); if (t === "videos" || t === "recruiting") setTab(t); }, []);
-  const pickTab = (t: "numbers" | "videos" | "recruiting") => { setTab(t); const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u.toString()); };
+  const [tab, setTab] = useState<"numbers" | "strength" | "habits">("numbers");
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get("tab"); if (t === "strength" || t === "habits") setTab(t); }, []);
+  const pickTab = (t: "numbers" | "strength" | "habits") => { setTab(t); const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u.toString()); };
   const q = viewUser ? `?user=${viewUser}` : "";
   const load = useCallback(() => api<NumbersRes>(`/api/numbers?today=${localDate()}${viewUser ? `&user=${viewUser}` : ""}`).then(setD, (e) => setErr(e.message)), [viewUser]);
   useEffect(() => { load(); }, [load]);
@@ -283,8 +283,8 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
         {tab === "numbers" && <Link href={`/progress${q}`} className="small">Records ›</Link>}
       </div>
       <div className="seg-tabs" role="tablist">
-        {(["numbers", "videos", "recruiting"] as const).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => pickTab(t)}>{t === "numbers" ? "Numbers" : t === "videos" ? "Videos" : "Recruiting"}</button>
+        {(["numbers", "strength", "habits"] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => pickTab(t)}>{t === "numbers" ? "Numbers" : t === "strength" ? "Strength" : "Habits"}</button>
         ))}
       </div>
       {err && <p className="error">{err}</p>}
@@ -302,22 +302,19 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
               <button key={m.key} className={`num-tile ${m.best == null ? "empty" : ""}`} onClick={() => setOpenMetric(m.key)}>
                 <span className="nt-label">{m.short}</span>
                 <span className="nt-val"><b>{fmtNum(m.best, m.decimals)}</b>{m.best != null && <small>{m.unit}</small>}</span>
+                <Spark pts={m.points.map((x) => x.v)} lower={m.lower} />
                 <span className="nt-sub">{m.best == null ? "No reading yet" : goalLeft != null && goalLeft > 0 ? `${fmtNum(goalLeft, m.decimals)} to goal` : goalLeft != null ? "Goal hit ✓" : st?.reached ? `${st.reached.label} range` : "Below range"}</span>
               </button>
             );
           })}
         </div>
-        <button className="badge-row" onClick={() => setBadges(true)}>
-          <span>★ {d.progress.badges.filter((x) => x.earned).length} of {d.progress.badges.length} badges</span><span>›</span>
-        </button>
         <p className="small muted">{BENCH_NOTE}</p>
       </>)}
 
-      {tab === "videos" && <HighlightsAndClips clips={clips.data?.clips ?? []} q={q} onChanged={() => clips.load()} />}
-
-      {tab === "recruiting" && (<>
-        <div style={{ marginTop: 12 }}><PlayerCard d={d} /></div>
-        <Recruiting d={d} highlights={highlights} onShare={(on) => post({ action: "share", on })} />
+      {tab === "strength" && <Strength q={q} />}
+      {tab === "habits" && (<>
+        <Habits q={q} />
+        <Badges list={d.progress.badges} />
       </>)}
 
       {test && <TestSheet metrics={d.metrics} onClose={() => setTest(false)} onSave={async (b) => { await api(`/api/numbers${q}`, { body: { action: "test", ...b } }); load(); }} />}
@@ -344,12 +341,12 @@ export function EventsCard({ viewUser }: { viewUser?: string }) {
 }
 
 /** Her highlight videos and best clips, plus the way to make a new one and to see every clip. */
-function HighlightsAndClips({ clips, q, onChanged }: { clips: Clip[]; q: string; onChanged: () => void }) {
+export function HighlightsAndClips({ clips, q, onChanged, hideAll }: { clips: Clip[]; q: string; onChanged: () => void; hideAll?: boolean }) {
   const [open, setOpen] = useState<Clip | null>(null);
   const reels = clips.filter((c) => c.kind === "reel");
   const kept = clips.filter((c) => c.kind !== "reel" && (c.highlight || c.starred || c.keep)).slice(0, 9);
   return (<>
-    <div className="section-label row between"><span>Highlights &amp; clips</span><Link href={`/clips${q}`} className="small">All clips ({clips.length}) ›</Link></div>
+    <div className="section-label row between"><span>Highlights &amp; clips</span>{!hideAll && <Link href={`/clips${q}`} className="small">All clips ({clips.length}) ›</Link>}</div>
     <section className="card">
       <Link href={`/clips/reel${q}`} className="button wide primary">Make a highlight video</Link>
       {reels.length > 0 && <><div className="field-label" style={{ marginTop: 12 }}>Highlight videos</div>
@@ -360,4 +357,67 @@ function HighlightsAndClips({ clips, q, onChanged }: { clips: Clip[]; q: string;
     </section>
     {open && <ClipSheet clip={open} q={q} canEdit onClose={() => setOpen(null)} onChanged={() => onChanged()} />}
   </>);
+}
+
+/** A tiny trend line for a number tile (up is better unless lower is better). */
+function Spark({ pts, lower }: { pts: number[]; lower?: boolean }) {
+  if (pts.length < 2) return <span className="spark-empty" />;
+  const lo = Math.min(...pts), hi = Math.max(...pts), r = hi - lo || 1;
+  const xy = pts.map((v, i) => `${(i / (pts.length - 1)) * 100},${lower ? 2 + ((v - lo) / r) * 16 : 18 - ((v - lo) / r) * 16}`).join(" ");
+  return <svg className="spark" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden><polyline points={xy} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" /></svg>;
+}
+
+type StrengthRes = { lifts: { id: string; name: string; best: number; latest: number; change: number | null; sessions: number; points: { date: string; v: number }[]; topWeight: number | null }[]; weeks: { monday: string; count: number; byType: Record<string, number> }[]; streak: number };
+function useStrength(q: string) {
+  const [d, setD] = useState<StrengthRes | null>(null);
+  useEffect(() => { api<StrengthRes>(`/api/strength${q}${q ? "&" : "?"}today=${localDate()}`).then(setD, () => setD({ lifts: [], weeks: [], streak: 0 })); }, [q]);
+  return d;
+}
+
+/** Estimated max for each lift she logs (Spencer's sessions and her own), trending. */
+function Strength({ q }: { q: string }) {
+  const d = useStrength(q);
+  if (!d) return <p className="muted"><span className="spinner" />Loading…</p>;
+  if (!d.lifts.length) return <p className="muted" style={{ marginTop: 14 }}>Log a few lifting sessions (Spencer&rsquo;s plan or your own) and each lift&rsquo;s estimated max shows up here, with its trend.</p>;
+  return (
+    <section style={{ marginTop: 12 }}>
+      <p className="small muted" style={{ margin: "0 0 8px" }}>Estimated 1-rep max from her heaviest set each session.</p>
+      <div className="num-tiles">
+        {d.lifts.map((l) => (
+          <div key={l.id} className="num-tile">
+            <span className="nt-label">{l.name}</span>
+            <span className="nt-val"><b>{Math.round(l.latest)}</b><small>lb est.</small></span>
+            <Spark pts={l.points.map((p) => p.v)} />
+            <span className="nt-sub">{l.change != null && l.change !== 0 ? `${l.change > 0 ? "+" : ""}${Math.round(l.change)} lb` : `${l.sessions} session${l.sessions === 1 ? "" : "s"}`}{l.best > l.latest ? ` · best ${Math.round(l.best)}` : ""}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const TYPE_LABEL: Record<string, string> = { sp: "Spencer at home", gym: "Gym with Spencer", practice: "Practice with Dad", lesson: "Lessons", team: "Team practice", own: "Own sessions", other: "Other workouts" };
+/** Sessions per week over 8 weeks, by type, and her streak. */
+function Habits({ q }: { q: string }) {
+  const d = useStrength(q);
+  if (!d) return <p className="muted"><span className="spinner" />Loading…</p>;
+  const max = Math.max(4, ...d.weeks.map((w) => w.count));
+  const types = [...new Set(d.weeks.flatMap((w) => Object.keys(w.byType)))];
+  return (
+    <section className="card" style={{ marginTop: 12 }}>
+      <div className="row between"><b>Sessions per week</b><span className="small muted">{d.streak ? `${d.streak}-week streak of 3+` : "Streak: 3+ sessions a week"}</span></div>
+      <div className="hab-chart">
+        {d.weeks.map((w) => (
+          <div key={w.monday} className="hab-col" title={`${w.count} sessions`}>
+            <span className="hab-n">{w.count || ""}</span>
+            <div className="hab-bar" style={{ height: `${(w.count / max) * 100}%` }}>
+              {types.map((t) => w.byType[t] ? <i key={t} className={`t-${t}`} style={{ flex: w.byType[t] }} /> : null)}
+            </div>
+            <span className="hab-l">{new Date(`${w.monday}T12:00:00`).toLocaleDateString(undefined, { month: "numeric", day: "numeric" })}</span>
+          </div>
+        ))}
+      </div>
+      <div className="hab-key">{types.map((t) => <span key={t}><i className={`t-${t}`} />{TYPE_LABEL[t] ?? t}</span>)}</div>
+    </section>
+  );
 }

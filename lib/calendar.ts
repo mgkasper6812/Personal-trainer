@@ -41,7 +41,7 @@ export async function buildCalendar(athleteId: string, origin: string) {
     for (const b of blocksOn(sched, d).blocks) {
       if (!["trainer", "team", "lesson"].includes(b.kind)) continue;
       const title = b.label || (b.kind === "trainer" ? "Gym with Spencer" : b.kind === "team" ? "Team practice" : "Lesson");
-      events.push({ uid: `blk-${b.kind}-${d}-${b.start}`, title, date: d, start: b.start, end: b.end, ...(b.kind === "trainer" ? { url: `${origin}/w/gym/${d}` } : {}) });
+      events.push({ uid: `blk-${b.kind}-${d}-${b.start}`, title, date: d, start: b.start, end: b.end, url: `${origin}/w/${b.kind === "trainer" ? "gym" : b.kind}/${d}` });
     }
   }
   // practices with Dad

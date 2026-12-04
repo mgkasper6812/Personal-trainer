@@ -1,5 +1,5 @@
 import { requireUser } from "@/lib/auth";
-import { addAlert, addWeight, getProfile, getProgram, getYesterdayCheckIn, saveCheckIn } from "@/lib/data";
+import { addAlert, addWeight, getCheckIn, getProfile, getProgram, getYesterdayCheckIn, saveCheckIn } from "@/lib/data";
 import { isDate } from "@/lib/dates";
 import type { Region } from "@/lib/exercises";
 import { bad, body, handle, ok } from "@/lib/http";
@@ -49,4 +49,13 @@ export const POST = handle(async (req) => {
     if (r.alert) await addAlert({ athleteId: me.id, athleteName: me.name, date: c.date, level: r.alert.level, message: r.alert.message });
   }
   return ok({ checkIn: c });
+});
+
+/** Has she checked in today? (the logger asks 3 quick questions at Start if not) */
+export const GET = handle(async (req) => {
+  const me = await requireUser();
+  if (me instanceof Response) return me;
+  const date = new URL(req.url).searchParams.get("date");
+  if (!isDate(date)) return bad("Missing date");
+  return ok({ checkIn: (await getCheckIn(me.id, date!)) ?? null, role: me.role });
 });

@@ -9,9 +9,11 @@ import BackButton from "./BackButton";
 import ClipPlayer, { type PlayerHandle } from "./ClipPlayer";
 import RecordButton from "./ClipRecorder";
 import { Sheet } from "./ScheduleEditor";
+import StartSession from "./StartSession";
+import { HighlightsAndClips } from "./Numbers";
 import { NumberInput } from "./ui";
 
-type ClipsData = { athlete: { id: string; name: string }; clips: Clip[]; share: string | null; storage: string | null };
+type ClipsData = { athlete: { id: string; name: string }; clips: Clip[]; sessions?: Record<string, { title: string; date: string; href: string; type: string }>; share: string | null; storage: string | null };
 
 export function useClips(athleteId?: string) {
   const [data, setData] = useState<ClipsData | null>(null);
@@ -122,49 +124,83 @@ export function ClipSheet({ clip, q, canEdit, onClose, onChanged }: { clip: Clip
 
 export default function ClipsPage({ athleteId, canEdit }: { athleteId?: string; canEdit: boolean }) {
   const { data, load, q } = useClips(athleteId);
+  const [seg, setSeg] = useState<"sessions" | "skills" | "highlights">("sessions");
   const [kind, setKind] = useState<ClipKind | "all" | "starred">("all");
   const [open, setOpen] = useState<Clip | null>(null);
   const [pick, setPick] = useState<string[] | null>(null);
+  const [start, setStart] = useState(false);
   if (!data) return <main><p className="muted"><span className="spinner" />Loading…</p></main>;
-  const list = data.clips.filter((c) => kind === "all" || (kind === "starred" ? c.starred || c.highlight : c.kind === kind));
-  const days = [...new Set(list.map((c) => c.date))];
+  const raw = data.clips.filter((c) => c.kind !== "reel");
   const select = (c: Clip) => {
     if (!pick) return setOpen(c);
-    const next = pick.includes(c.id) ? pick.filter((x) => x !== c.id) : [...pick, c.id].slice(-2);
-    setPick(next);
+    setPick(pick.includes(c.id) ? pick.filter((x) => x !== c.id) : [...pick, c.id].slice(-2));
   };
+  const uq = athleteId ? `?user=${athleteId}` : "";
+  // sessions: clips grouped by the session they came from, newest first; the rest by day
+  const groups = new Map<string, Clip[]>();
+  for (const c of raw) { const k = c.sessionId && data.sessions?.[c.sessionId] ? c.sessionId : `day:${c.date}`; groups.set(k, [...(groups.get(k) ?? []), c]); }
+  const gl = [...groups].map(([k, cs]) => ({ k, cs, s: data.sessions?.[k] ?? null, date: data.sessions?.[k]?.date ?? cs[0].date })).sort((a, b) => b.date.localeCompare(a.date));
+  const list = raw.filter((c) => kind === "all" || (kind === "starred" ? c.starred || c.highlight : c.kind === kind));
   return (
     <main>
-      <BackButton fallback="/week" />
-      <div className="row between" style={{ alignItems: "flex-end" }}>
-        <div><span className="eyebrow">{data.athlete.name}</span><h1 style={{ margin: 0 }}>Videos</h1></div>
-        {data.clips.length > 1 && <button className="link" onClick={() => setPick(pick ? null : [])}>{pick ? "Cancel" : "Compare"}</button>}
+      <div className="row between" style={{ marginTop: 6 }}>
+        <h1 style={{ margin: 0 }}>Videos</h1>
+        <span className="row" style={{ gap: 8 }}>
+          {raw.length > 1 && <button className="chip" onClick={() => setPick(pick ? null : [])}>{pick ? "Cancel" : "Compare"}</button>}
+          {canEdit && <button className="chip on" onClick={() => setStart(true)}>● Record</button>}
+        </span>
       </div>
       {data.storage && <p className="error">{data.storage}</p>}
-      {pick ? (
-        <div className="compare-bar">
+      <div className="seg-tabs" role="tablist" style={{ marginTop: 10 }}>
+        {(["sessions", "skills", "highlights"] as const).map((t) => <button key={t} role="tab" aria-selected={seg === t} className={seg === t ? "on" : ""} onClick={() => setSeg(t)}>{t === "sessions" ? "Sessions" : t === "skills" ? "Skills" : "Highlights"}</button>)}
+      </div>
+      {pick && (
+        <div className="compare-bar" style={{ marginTop: 10 }}>
           <span className="small">{pick.length < 2 ? `Pick ${2 - pick.length} clip${pick.length ? "" : "s"} to compare` : "Ready"}</span>
           <Link className={`chip ${pick.length === 2 ? "on" : ""}`} aria-disabled={pick.length < 2} href={pick.length === 2 ? `/clips/compare?a=${pick[0]}&b=${pick[1]}${q.replace("?", "&")}` : "#"}>Side by side</Link>
         </div>
-      ) : (
-        <section className="card" style={{ marginTop: 12 }}>
-          <RecordButton athleteId={athleteId} link={{}} label="Record a clip" onAdded={() => load()} />
-          <Link href={`/clips/reel${q}`} className="button wide primary" style={{ marginTop: 10 }}>Make a highlight video</Link>
-          <p className="small muted" style={{ margin: "8px 0 0" }}>Record from a drill in a workout or practice to tag it automatically. Every clip goes in your shared album; the app keeps them {KEEP_DAYS} days, starred ones for good.</p>
-        </section>
       )}
-      <div className="chips" style={{ margin: "12px 0" }}>
-        {(["all", "starred", ...ALL_CLIP_KINDS] as const).map((k) => <button key={k} className={`chip ${kind === k ? "on" : ""}`} onClick={() => setKind(k)}>{k === "all" ? "All" : k === "starred" ? "★ Kept" : CLIP_KIND_LABEL[k]}</button>)}
-      </div>
-      {!list.length && <p className="muted">No clips yet.</p>}
-      {days.map((d) => (
-        <section key={d} style={{ marginBottom: 14 }}>
-          <div className="eyebrow" style={{ marginBottom: 6 }}>{dateLabel(d)}</div>
-          <div className="clip-grid">{list.filter((c) => c.date === d).map((c) => <ClipThumb key={c.id} c={c} selected={pick?.includes(c.id)} onClick={() => select(c)} />)}</div>
-        </section>
-      ))}
+
+      {seg === "sessions" && (<>
+        {!gl.length && <p className="muted" style={{ marginTop: 14 }}>No clips yet. Record from any session&rsquo;s page, or tap Record to start one.</p>}
+        {gl.map((g) => (
+          <section key={g.k} className="card vid-group">
+            <div className="row between">
+              <span><b>{g.s?.title ?? "Clips"}</b><span className="small muted"> · {dateLabel(g.date)} · {g.cs.length}</span></span>
+              {g.s && <Link href={`${g.s.href}${uq}`} className="small">Open ›</Link>}
+            </div>
+            <div className="clip-grid" style={{ marginTop: 8 }}>{g.cs.map((c) => <ClipThumb key={c.id} c={c} selected={pick?.includes(c.id)} onClick={() => select(c)} />)}</div>
+          </section>
+        ))}
+      </>)}
+
+      {seg === "skills" && (<>
+        <div className="chips" style={{ margin: "12px 0" }}>
+          {(["all", "starred", ...CLIP_KINDS] as const).map((k) => <button key={k} className={`chip ${kind === k ? "on" : ""}`} onClick={() => setKind(k)}>{k === "all" ? "All" : k === "starred" ? "★ Kept" : CLIP_KIND_LABEL[k]}</button>)}
+        </div>
+        {!list.length ? <p className="muted">No clips here yet.</p> : <div className="clip-grid">{list.map((c) => <ClipThumb key={c.id} c={c} selected={pick?.includes(c.id)} onClick={() => select(c)} />)}</div>}
+      </>)}
+
+      {seg === "highlights" && <HighlightsAndClips clips={data.clips} q={q} onChanged={() => load()} hideAll />}
+
+      <p className="small muted" style={{ marginTop: 14 }}>The app keeps clips {KEEP_DAYS} days; starred clips, highlights and her best clip for each number stay for good. Save the ones you want forever to the shared album.</p>
       {open && <ClipSheet clip={open} q={q} canEdit={canEdit} onClose={() => setOpen(null)} onChanged={() => load()} />}
+      {start && <RecordChoice athleteId={athleteId} onClose={() => setStart(false)} onAdded={() => load()} />}
     </main>
+  );
+}
+
+/** Record: start a session (so the clips have a home), or just add a quick clip. */
+function RecordChoice({ athleteId, onClose, onAdded }: { athleteId?: string; onClose: () => void; onAdded: () => void }) {
+  const [own, setOwn] = useState(false);
+  if (own) return <StartSession onClose={onClose} />;
+  return (
+    <Sheet title="Record" onClose={onClose}>
+      <button className="primary wide" onClick={() => setOwn(true)}>Start a session (hitting, throwing…)</button>
+      <p className="small muted">Clips recorded in a session stay together on its page. On a planned session? Open it from Today or Train and record there.</p>
+      <div className="field-label">Or just a quick clip</div>
+      <RecordButton athleteId={athleteId} link={{}} label="Record a clip" onAdded={() => { onAdded(); }} />
+    </Sheet>
   );
 }
 

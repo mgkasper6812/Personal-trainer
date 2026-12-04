@@ -13,12 +13,13 @@ import SessionEditor, { DrillLibrary } from "./PracticeSession";
 import TrainerImport from "./TrainerImport";
 import RecordButton from "./ClipRecorder";
 import CalendarLink from "./CalendarLink";
+import Train from "./Train";
 import { EventsCard } from "./Numbers";
 import { Chips, Stepper } from "./ui";
 
-type Slot = { key: string; week: number; day: number; title: string; lower: boolean; date: string; done: boolean; moved: boolean };
-type Day = { date: string; athlete: Block[]; athleteChanged: boolean; parent: Block[]; parentChanged: boolean; homeWorkout: string | null; trainerRoutine: boolean; sunset: string; spencer: Slot[] };
-type WeekRes = {
+export type Slot = { key: string; week: number; day: number; title: string; lower: boolean; date: string; done: boolean; moved: boolean };
+export type Day = { date: string; athlete: Block[]; athleteChanged: boolean; parent: Block[]; parentChanged: boolean; homeWorkout: string | null; trainerRoutine: boolean; sunset: string; spencer: Slot[] };
+export type WeekRes = {
   me: { id: string; role: "parent" | "athlete" }; viewing?: boolean;
   athlete: { id: string; name: string }; parent: { id: string; name: string } | null;
   monday: string; days: Day[]; settings: PracticeSettings; sessions: Session[]; suggestions: Suggestion[];
@@ -56,7 +57,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
   if (!d) return <main><BackButton fallback="/today" />{err ? <p className="error">{err}</p> : <p className="muted"><span className="spinner" />Loading…</p>}</main>;
 
   const dad = d.me.role === "parent";
-  if (!dad) return <AthleteWeek d={d} today={today} load={load} setMonday={setMonday} err={err} />;
+  if (!dad) return <Train d={d} today={today} load={load} setMonday={setMonday} err={err} />;
   const her = d.athlete.name;
   const dadName = dad ? "you" : d.parent?.name ?? "Dad";
   const planned = d.sessions.filter((s) => s.status !== "skipped");
@@ -281,83 +282,6 @@ function MoveSheet({ slot, days, today, athleteId, onClose, onSaved }: { slot: S
   );
 }
 
-// ---------- her view: one list, day by day; practices with Dad are read-only
-
-const KIND_TITLE: Record<string, string> = { school: "School", work: "Work", trainer: "Gym with Spencer", team: "Team practice", lesson: "Lesson", busy: "Busy" };
-type Item = { sort: string; time: string; title: string; sub?: string; cls: string; onClick?: () => void; extra?: React.ReactNode; done?: boolean };
-
-function AthleteWeek({ d, today, load, setMonday, err }: { d: WeekRes; today: string; load: () => void; setMonday: (m: string) => void; err: string }) {
-  const [sheet, setSheet] = useState<null | { k: "session"; s: Session } | { k: "move"; slot: Slot } | { k: "usual" } | { k: "day"; date: string }>(null);
-  const weekLabel = `${shortDate(d.monday)} – ${shortDate(addDaysLocal(d.monday, 6))}`;
-  const thisWeek = d.monday <= today && today <= addDaysLocal(d.monday, 6);
-  useEffect(() => { if (thisWeek) setTimeout(() => document.getElementById(`day-${today}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 150); }, [thisWeek, today]);
-
-  const itemsFor = (x: Day): Item[] => {
-    const past = x.date < today;
-    const go = (href: string) => () => { window.location.href = href; };
-    const items: Item[] = x.athlete.map((b) => ({
-      sort: b.start, time: fmtRange(b), title: b.kind === "trainer" ? b.label || KIND_TITLE.trainer : b.label && b.kind !== "school" ? b.label : KIND_TITLE[b.kind] ?? b.kind, cls: `k-${b.kind}`,
-      sub: b.kind === "trainer" ? (x.date <= today ? "Videos & notes" : undefined) : undefined,
-      onClick: b.kind === "trainer" ? go(`/w/gym/${x.date}`) : undefined,
-    }));
-    for (const sl of x.spencer) items.push({
-      sort: "99", time: "", title: `Spencer at home · Wk ${sl.week} Day ${sl.day}`, sub: `${sl.lower ? "Lower" : "Upper"}${sl.done ? " · done ✓" : sl.moved ? " · moved" : ""}`,
-      cls: "k-workout", done: sl.done, onClick: go(`/w/sp/${sl.key}`),
-    });
-    for (const s of d.sessions.filter((y) => y.date === x.date && y.status !== "skipped")) items.push({
-      sort: s.start, time: fmtTime(s.start), title: `Practice with Dad · ${LOCATION_SHORT[s.location]}`,
-      sub: `${s.minutes} min${s.plan?.exercises.length ? ` · ${s.plan.exercises.length} drills` : ""}${s.status === "done" ? " · done ✓" : ""}`, cls: "k-practice", done: s.status === "done",
-      onClick: go(`/w/practice/${s.date}.${s.id}`),
-    });
-    return items.sort((a, b) => a.sort.localeCompare(b.sort));
-  };
-
-  return (
-    <main className="week-page">
-      <BackButton fallback="/today" />
-      <header className="row between" style={{ marginTop: 6 }}>
-        <div><div className="eyebrow">{thisWeek ? "This week" : "Week of"}</div><h1 style={{ margin: "2px 0 0" }}>My week</h1></div>
-        <div className="row week-nav" style={{ gap: 4 }}>
-          <button aria-label="Previous week" onClick={() => setMonday(addDaysLocal(d.monday, -7))}>‹</button>
-          <span className="small">{weekLabel}</span>
-          <button aria-label="Next week" onClick={() => setMonday(addDaysLocal(d.monday, 7))}>›</button>
-        </div>
-      </header>
-      {d.spencer && <Link href="/spencer" className="week-link" style={{ marginTop: 10 }}>Spencer&rsquo;s plan · {d.spencer.done}/{d.spencer.total} done <span>›</span></Link>}
-      {d.viewing && <PlanPractices d={d} today={today} load={load} />}
-      {err && <p className="error">{err}</p>}
-      <section className="aw-list">
-        {d.days.map((x) => {
-          const items = itemsFor(x);
-          return (
-            <div key={x.date} id={`day-${x.date}`} className={`aw-day ${x.date === today ? "today" : ""} ${x.date < today ? "past" : ""}`}>
-              <div className="aw-head"><b>{DAY_SHORT[DOW(x.date)]}</b><span className="small muted">{shortDate(x.date)}{x.date === today ? " · today" : ""}</span></div>
-              {items.length ? items.map((it, i) => (
-                <div key={i} className={`aw-item ${it.cls} ${it.done ? "done" : ""}`}>
-                  {it.onClick
-                    ? <button className="aw-main" onClick={it.onClick}><span className="aw-time">{it.time}</span><span className="aw-title">{it.title}{it.sub && <small>{it.sub}</small>}</span><span className="aw-chev">›</span></button>
-                    : <div className="aw-main"><span className="aw-time">{it.time}</span><span className="aw-title">{it.title}{it.sub && <small>{it.sub}</small>}</span></div>}
-                  {it.extra}
-                </div>
-              )) : <p className="small muted" style={{ margin: "4px 0 0" }}>Free</p>}
-            </div>
-          );
-        })}
-      </section>
-      <div className="row" style={{ gap: 8, margin: "12px 0" }}>
-        <button className="small" style={{ flex: 1 }} onClick={() => setSheet({ k: "usual" })}>Edit my usual schedule</button>
-      </div>
-      <PastList athleteId={d.athlete.id} today={today} dad={false} />
-      <EventsCard />
-      <CalendarLink athleteId={d.athlete.id} dad={false} />
-      <p className="small muted">Tap anything for its page: plan, videos, notes. Practices are planned by Dad; Spencer&rsquo;s home sessions are pencilled in around school and the gym.</p>
-      {sheet?.k === "session" && <SessionEditor key={sheet.s.id} athleteId={d.athlete.id} initial={sheet.s} canStart readOnly onClose={() => setSheet(null)} onChanged={load} />}
-      {sheet?.k === "move" && <MoveSheet slot={sheet.slot} days={d.days} today={today} athleteId={d.athlete.id} onClose={() => setSheet(null)} onSaved={load} />}
-      {sheet?.k === "usual" && <UsualWeekEditor user={d.athlete.id} name={d.athlete.name} parent={false} onClose={() => setSheet(null)} onSaved={load} />}
-    </main>
-  );
-}
-
 type Past = { href: string; date: string; title: string; sub: string; type: string };
 function PastList({ athleteId, today, dad }: { athleteId: string; today: string; dad: boolean }) {
   const [list, setList] = useState<Past[] | null>(null);
@@ -380,7 +304,7 @@ function PastList({ athleteId, today, dad }: { athleteId: string; today: string;
 }
 
 /** Dad's practice planning, shown inside her Week while he's viewing her app. */
-function PlanPractices({ d, today, load }: { d: WeekRes; today: string; load: () => void }) {
+export function PlanPractices({ d, today, load }: { d: WeekRes; today: string; load: () => void }) {
   const [sheet, setSheet] = useState<null | "settings" | "drills" | "custom">(null);
   const [err, setErr] = useState("");
   const planned = d.sessions.filter((s) => s.status !== "skipped");

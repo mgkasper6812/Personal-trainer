@@ -125,6 +125,24 @@ export async function dispatch(now = new Date()) {
       await db().set(key, true); // mark first so a slow send can't double-fire
       if (msg) results.push(`${user.name}:${d.kind}:${await send(user.id, msg)}`);
     }
+    // her side: right after a gym session, lesson or team practice, a nudge to add notes and videos while it's fresh
+    if (user.role === "athlete") {
+      const { blocksOn } = await import("./schedule");
+      const { getSchedule } = await import("./practice-data");
+      const { getSessionLog } = await import("./session-page");
+      const types: Record<string, "gym" | "lesson" | "team"> = { trainer: "gym", lesson: "lesson", team: "team" };
+      for (const b of blocksOn(await getSchedule(user.id), date).blocks) {
+        const type = types[b.kind];
+        if (!type) continue;
+        const end = toMin(b.end);
+        if (minutes < end + 5 || minutes > end + 90) continue;
+        const key = `pushsent:${user.id}:after-${type}:${date}`;
+        if (await db().get(key) || await getSessionLog(user.id, type, date)) continue;
+        await db().set(key, true);
+        const title = b.label || (type === "gym" ? "Gym with Spencer" : type === "lesson" ? "your lesson" : "team practice");
+        results.push(`${user.name}:after-${type}:${await send(user.id, { title: "How'd it go?", body: `20 seconds: tap what you worked on at ${title} and add any videos.`, url: `/w/${type}/${date}`, tag: `after-${type}-${date}` })}`);
+      }
+    }
   }
   return results;
 }

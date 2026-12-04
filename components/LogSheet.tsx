@@ -8,6 +8,7 @@ import { IconCamera, IconChat, IconCheck, IconClose, IconImage, IconPlay, IconSc
 import ScreenshotImport, { toDataUrl } from "./ScreenshotImport";
 import { NumberInput } from "./ui";
 import RadarImport from "./RadarImport";
+import StartSession from "./StartSession";
 
 type View = "menu" | "food" | "weight" | "import";
 export const openLog = (view: View = "menu", meal?: Meal) => window.dispatchEvent(new CustomEvent("open-log", { detail: { view, meal } }));
@@ -33,6 +34,8 @@ export default function LogSheet({ role }: { role: "parent" | "athlete" }) {
     return () => window.removeEventListener("open-log", h);
   }, []);
   const [radar, setRadar] = useState(false);
+  const [startOwn, setStartOwn] = useState(false);
+  if (startOwn) return <StartSession onClose={() => setStartOwn(false)} />;
   if (radar) return <RadarImport title="Pocket Radar session" action="Save session" onClose={() => setRadar(false)}
     onDone={async (readings, kind) => { await api("/api/radar", { body: { action: "save", kind, readings, date: localDate() } }); window.location.reload(); }} />;
   if (!open) return null;
@@ -61,6 +64,7 @@ export default function LogSheet({ role }: { role: "parent" | "athlete" }) {
             {adult && <button className="log-tile big" onClick={() => setView("food")}><IconCamera size={26} /><b>Food</b><span>Photo, label or type it</span></button>}
             <button className="log-tile" onClick={() => { close(); startToday(); }}>{active ? <IconPlay size={24} /> : <IconTrain size={24} />}<b>{active ? "Resume workout" : "Workout"}</b><span>{active ?? "Start today's"}</span></button>
             {adult && <button className="log-tile" onClick={() => setView("weight")}><IconScale size={24} /><b>Weight</b><span>Morning weigh-in</span></button>}
+            {!adult && <button className="log-tile" onClick={() => { close(); setStartOwn(true); }}><IconCamera size={24} /><b>Start a session</b><span>Hitting, throwing, fielding… record it</span></button>}
             {!adult && <button className="log-tile" onClick={() => { close(); setRadar(true); }}><IconTrophy size={24} /><b>Pocket Radar</b><span>Exit velo or throw velo readings</span></button>}
             {!adult && <button className="log-tile" onClick={() => go("/clips")}><IconCamera size={24} /><b>Video</b><span>Record or add clips</span></button>}
             <button className="log-tile" onClick={() => go("/today?checkin=1")}><IconCheck size={24} /><b>Check in</b><span>30 seconds</span></button>
