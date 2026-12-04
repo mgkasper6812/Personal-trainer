@@ -132,6 +132,19 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
         </section>
       )}
 
+      {/* delete what was logged here */}
+      {(her || dad) && (p.workout || p.type === "own" || (p.gym && ["gym", "lesson", "team"].includes(p.type))) && (
+        <button className="wide danger-text" style={{ marginTop: 16 }} onClick={async () => {
+          const label = p.workout ? (p.type === "sp" ? "Delete the logged workout? This session comes back on her plan." : p.type === "practice" ? "Delete the logged practice? It goes back to planned." : "Delete the logged workout?")
+            : p.type === "own" ? "Delete this session? Its videos stay in Videos." : "Clear these notes?";
+          if (!confirm(label)) return;
+          try {
+            if (p.workout) await api(`/api/workouts/${p.workout.id}`, { method: "DELETE" });
+            else await api(`/api/activity${athleteId ? `?user=${athleteId}` : ""}`, { body: p.type === "own" ? { what: "own", id: p.ref } : { what: "notes", type: p.type, id: p.ref } });
+            if (p.type === "own") window.location.href = "/week?tab=log"; else load();
+          } catch (e) { setErr((e as Error).message); }
+        }}>{p.workout ? "Delete logged workout" : p.type === "own" ? "Delete this session" : "Clear notes"}</button>
+      )}
       {info && <ExerciseSheet id={info} onClose={() => setInfo(null)} />}
       {clip && <ClipSheet clip={clip} q={athleteId ? `?user=${athleteId}` : ""} canEdit onClose={() => setClip(null)} onChanged={() => load()} />}
       {sheet === "edit" && p.practice && <SessionEditor athleteId={r.athlete.id} initial={p.practice} canStart={false} onClose={() => setSheet(null)} onChanged={() => load()} />}

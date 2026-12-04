@@ -5,6 +5,8 @@ import { withCardio } from "@/lib/cardio";
 import { getExercise } from "@/lib/exercises";
 import { bad, ok } from "@/lib/http";
 import { onWorkoutDeleted } from "@/lib/spencer-data";
+import { getSessions, saveSessions } from "@/lib/practice-data";
+import { mondayOf } from "@/lib/dates";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -21,7 +23,14 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   const me = await requireUser();
   if (me instanceof Response) return me;
   const id = (await params).id;
+  const w = await getWorkout(me.id, id);
   await deleteWorkout(me.id, id);
+  // a logged practice with Dad goes back to planned
+  if (w?.routineKey?.startsWith("practice-")) {
+    const sid = w.routineKey.slice(9), monday = mondayOf(w.date);
+    const list = await getSessions(me.id, monday);
+    if (list.some((x) => x.id === sid)) await saveSessions(me.id, monday, list.map((x) => (x.id === sid ? { ...x, status: "planned" as const, workoutId: undefined } : x)));
+  }
   await onWorkoutDeleted(me.id, id).catch(() => {});
   return ok({ ok: true });
 }

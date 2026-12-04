@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import type { AgendaItem, PastItem } from "@/lib/session-page";
+import type { AgendaItem } from "@/lib/session-page";
 import { addDaysLocal } from "@/lib/week-client";
 import CalendarLink from "./CalendarLink";
 import { EventsCard } from "./Numbers";
 import { Sheet, UsualWeekEditor } from "./ScheduleEditor";
 import StartSession from "./StartSession";
+import ActivityLog from "./ActivityLog";
 import { PlanPractices, type WeekRes } from "./Week";
 import { MoveDay } from "./WorkoutPage";
 import { IconChevron } from "./icons";
@@ -17,7 +18,6 @@ const D1 = ["S", "M", "T", "W", "T", "F", "S"];
 const short = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const fmtT = (t: string | null) => { if (!t) return ""; const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "a" : "p"}`; };
 const dow = (d: string) => new Date(`${d}T12:00:00`).getDay();
-const mondayOf = (d: string) => addDaysLocal(d, -((dow(d) + 6) % 7));
 
 /** Her Train tab: Plan (week strip + agenda), Log (every past session, week by week), Program (Spencer's block). */
 export default function Train({ d, today, load, setMonday, err }: { d: WeekRes; today: string; load: () => void; setMonday: (m: string) => void; err: string }) {
@@ -99,7 +99,7 @@ export default function Train({ d, today, load, setMonday, err }: { d: WeekRes; 
         <p className="small muted">Tap a session for its plan, videos and notes. Hold a Spencer session to move it.</p>
       </>)}
 
-      {seg === "log" && <Log today={today} />}
+      {seg === "log" && <ActivityLog />}
       {seg === "program" && <Program />}
 
       {menu === "menu" && (
@@ -137,33 +137,6 @@ function AgendaRow({ y, onHold }: { y: AgendaItem; onHold?: () => void }) {
   return (
     <Link href={y.href} className="at-row" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onContextMenu={(e) => { if (onHold) e.preventDefault(); }}
       onClick={(e) => { if (held.current) { e.preventDefault(); held.current = false; } }}>{inner}</Link>
-  );
-}
-
-function Log({ today }: { today: string }) {
-  const [list, setList] = useState<PastItem[] | null>(null);
-  useEffect(() => { api<{ past: PastItem[] }>(`/api/w?past=1&today=${today}`).then((r) => setList(r.past), () => setList([])); }, [today]);
-  if (!list) return <p className="muted"><span className="spinner" />Loading…</p>;
-  if (!list.length) return <p className="muted" style={{ marginTop: 14 }}>Nothing logged yet. Finished sessions show up here, week by week.</p>;
-  const weeks = [...new Set(list.map((x) => mondayOf(x.date)))];
-  return (
-    <section style={{ marginTop: 12 }}>
-      {weeks.map((m) => {
-        const its = list.filter((x) => mondayOf(x.date) === m);
-        return (
-          <div key={m} className="card log-week">
-            <div className="row between"><b>{m === mondayOf(today) ? "This week" : `Week of ${short(m)}`}</b>
-              <span className="row" style={{ gap: 4 }}>{its.map((x, i) => <i key={i} className={`log-dot t-${x.type}`} />)}<span className="small muted" style={{ marginLeft: 6 }}>{its.length}</span></span></div>
-            {its.map((x) => (
-              <Link key={x.href + x.date} href={x.href} className="at-row">
-                <span className="at-when">{D3[dow(x.date)]} {Number(x.date.slice(8))}</span><span className={`at-bar t-${x.type}`} />
-                <span className="at-t"><b>{x.title}</b>{x.sub && <small>{x.sub}</small>}</span><IconChevron size={16} />
-              </Link>
-            ))}
-          </div>
-        );
-      })}
-    </section>
   );
 }
 

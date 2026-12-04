@@ -840,3 +840,13 @@ label.reel-range { flex-direction: row; align-items: center; }
 .se-ctl > :not(button) { flex: 1; min-width: 0; }
 .se-ctl input { width: 100%; }
 .sp-hint { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 12px 14px; }
+.act-day { padding: 10px 14px; }
+.act-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.act-row:last-child { border-bottom: 0; }
+.act-ic { width: 26px; height: 26px; flex: 0 0 26px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--card2); color: var(--accent); }
+.act-ic.k-test { color: #A16207; background: #FFF3C4; }
+.act-ic.k-checkin { color: #15803D; background: #E6F6EC; }
+.act-ic.k-video { color: #2F6BFF; background: #EAF0FF; }
+.act-t { flex: 1; min-width: 0; display: flex; flex-direction: column; color: inherit; text-decoration: none; font-size: 14px; }
+.act-t small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.act-more { min-height: 0; width: 34px; height: 34px; border-radius: 10px; border: 0; background: none; font-size: 18px; color: var(--muted); }

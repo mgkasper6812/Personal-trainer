@@ -79,7 +79,7 @@ export function levelPos(m: Pick<MetricView, "levels" | "lower">, v: number) {
 }
 
 /** Which drill and field a test number is logged as (the same ones Numbers reads). */
-const TEST_SET: Record<MetricKey, { id: string; field: string; count?: boolean }> = {
+export const TEST_SET: Record<MetricKey, { id: string; field: string; count?: boolean }> = {
   batSpeed: { id: "dry_swings", field: "topSpeed", count: true }, teeEV: { id: "tee_work", field: "topEV", count: true },
   frontTossEV: { id: "front_toss", field: "topEV", count: true }, throwVelo: { id: "of_velo_test", field: "topSpeed", count: true },
   homeToFirst: { id: "home_to_first", field: "seconds" }, dash60: { id: "sprint_60", field: "seconds" }, broadJump: { id: "broad_jump", field: "distance" },
