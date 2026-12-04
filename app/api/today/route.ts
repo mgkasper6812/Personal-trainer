@@ -5,7 +5,7 @@ import { bad, handle, ok } from "@/lib/http";
 import { adjustRoutine, evaluate } from "@/lib/rules";
 import { getPracticeSettings, getSchedule, getSessions } from "@/lib/practice-data";
 import { blocksOn } from "@/lib/schedule";
-import { getSpencer, progress as spencerProgress, sessionPlan, weekSlots } from "@/lib/spencer-data";
+import { getSpencer, progress as spencerProgress, sessionPlan, startOf, weekSlots } from "@/lib/spencer-data";
 
 export const GET = handle(async (req) => {
   const me = await requireUser();
@@ -36,7 +36,9 @@ export const GET = handle(async (req) => {
     const todayIds = workouts.filter((w) => w.date === date).map((w) => w.id);
     const doneTodayKey = Object.entries(sp.done).find(([, id]) => todayIds.includes(id))?.[0];
     // pencilled-in days (Week page): today is a Spencer day only if one is planned today
-    const slots = await weekSlots(target.id, sp, mondayOf(date), date);
+    let slots = await weekSlots(target.id, sp, mondayOf(date), date);
+    // starting next week? show the first session from there
+    if (!slots.some((x) => x.date >= date && !x.done)) slots = [...slots, ...(await weekSlots(target.id, sp, addDays(mondayOf(date), 7), date))];
     spSlots = slots;
     const planned = slots.find((x) => x.date === date && !x.done);
     const upcoming = slots.find((x) => !x.done && x.date > date) ?? null;
@@ -44,7 +46,7 @@ export const GET = handle(async (req) => {
     spencer = {
       plan: show ? await sessionPlan(target.id, sp, show.week, show.day) : null, doneToday: !!doneTodayKey,
       offDay: !show ? (upcoming ? { date: upcoming.date, week: upcoming.week, day: upcoming.day, title: upcoming.title } : null) : null,
-      nextPlan: !show && pr.next ? await sessionPlan(target.id, sp, pr.next.week, pr.next.day) : null,
+      nextPlan: !show && pr.next && (!startOf(sp) || date >= startOf(sp)!) ? await sessionPlan(target.id, sp, pr.next.week, pr.next.day) : null,
       done: pr.done, total: pr.total, sync: sp.sync?.msg ?? null, pending: sp.pending,
     };
   }

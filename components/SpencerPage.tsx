@@ -9,7 +9,7 @@ import { ExerciseSheet } from "./ExerciseInfo";
 type Data = {
   athlete: { id: string; name: string };
   connected: boolean;
-  sheetUrl?: string; scriptConnected?: boolean; title?: string; tab?: string; start?: string | null; weeks?: number;
+  sheetUrl?: string; scriptConnected?: boolean; title?: string; tab?: string; start?: string | null; startDate?: string | null; weeks?: number;
   days?: { n: number; title: string }[];
   progress?: { total: number; done: number; next: { week: number; day: number } | null; list: { week: number; day: number; title: string; done: boolean }[] };
   plan?: SessionPlan | null;
@@ -50,7 +50,7 @@ export default function SpencerPage({ athleteId, parent, self }: { athleteId?: s
       {!d.connected && (parent ? <ImportCard onImport={(url) => act("import", { url }, "Reading the sheet…")} busy={busy} /> : <p className="muted">Dad hasn&rsquo;t connected Spencer&rsquo;s sheet yet.</p>)}
 
       {d.connected && d.progress && (<>
-        <p className="small muted" style={{ marginTop: 4 }}>{d.title} · tab &ldquo;{d.tab}&rdquo;{d.start ? ` · starts ${d.start}` : ""} · {d.progress.done}/{d.progress.total} sessions done</p>
+        <p className="small muted" style={{ marginTop: 4 }}>{d.title} · tab &ldquo;{d.tab}&rdquo;{d.startDate ? ` · home sessions start ${new Date(`${d.startDate}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}` : ""} · {d.progress.done}/{d.progress.total} sessions done</p>
         <section className="card">
           <div className="sp-grid">
             <span />
@@ -152,6 +152,12 @@ function Setup({ d, busy, act }: { d: Data; busy: string; act: (a: string, x?: R
       <p className="small muted">The script has a private key, so only this app can use it. It writes only into empty result cells (or ones it filled), and puts her notes under Spencer&rsquo;s text — never over it.</p>
       <input className="note-input" placeholder="https://script.google.com/macros/s/…/exec" value={scriptUrl} onChange={(e) => setScriptUrl(e.target.value)} />
       <button className="wide primary" style={{ marginTop: 8 }} disabled={!scriptUrl || !!busy} onClick={() => act("connect", { scriptUrl }, "Connecting…")}>{busy === "Connecting…" ? "Connecting…" : d.scriptConnected ? "Update the link" : "Connect"}</button>
+    </section>
+
+    <section className="card">
+      <h2>Start date</h2>
+      <p className="small muted" style={{ marginTop: 0 }}>Nothing is pencilled in before this day. It comes from &ldquo;Date Start&rdquo; on his sheet unless you change it.</p>
+      <input type="date" defaultValue={d.startDate ?? ""} onChange={(e) => act("start", { date: e.target.value || null }, "Saving…")} />
     </section>
 
     <section className="card">

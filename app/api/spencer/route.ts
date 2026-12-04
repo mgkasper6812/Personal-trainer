@@ -5,7 +5,7 @@ import { bad, body, handle, ok } from "@/lib/http";
 import { practicePair } from "@/lib/practice-data";
 import { youtubeId } from "@/lib/spencer-demos";
 import {
-  appsScript, connectScript, refreshOne, getSpencer, importSheet, progress, saveSpencer, sessionPlan, summaryFor, syncSheet, type SpencerRecord,
+  appsScript, connectScript, refreshOne, startOf, getSpencer, importSheet, progress, saveSpencer, sessionPlan, summaryFor, syncSheet, type SpencerRecord,
 } from "@/lib/spencer-data";
 
 export const maxDuration = 120;
@@ -28,7 +28,7 @@ async function view(rec: SpencerRecord | null, athleteId: string, parent: boolea
     connected: true,
     sheetUrl: rec.sheetUrl,
     scriptConnected: !!rec.scriptUrl,
-    title: rec.block.title, tab: rec.block.tab, start: rec.block.start, weeks: rec.block.weeks,
+    title: rec.block.title, tab: rec.block.tab, start: rec.block.start, startDate: startOf(rec), weeks: rec.block.weeks,
     days: rec.block.days.map((d) => ({ n: d.n, title: d.title, exercises: d.exercises.map((e) => ({ key: e.key, name: e.name, section: e.section, exerciseId: rec.exerciseIds[e.key] ?? "", weeks: e.weeks.map((w) => w.text) })) })),
     progress: { total: p.total, done: p.done, next: p.next, list: p.list },
     plan: target ? await sessionPlan(athleteId, rec, target.week, target.day) : null,
@@ -89,6 +89,11 @@ export const POST = handle(async (req) => {
   if (b.action === "loads") {
     const loads = { benchMax: lb(b.benchMax, 600), squatMax: lb(b.squatMax, 800), bodyweightLb: lb(b.bodyweightLb, 400) };
     await saveSpencer(athlete.id, { ...rec, loads });
+    return ok(await view(await getSpencer(athlete.id), athlete.id, true));
+  }
+  if (b.action === "start") {
+    const d = typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : null;
+    await saveSpencer(athlete.id, { ...rec, startDate: d, moves: {} });
     return ok(await view(await getSpencer(athlete.id), athlete.id, true));
   }
   if (b.action === "undo") {

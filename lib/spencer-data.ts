@@ -26,6 +26,7 @@ export type SpencerRecord = {
   exerciseIds: Record<string, string>; // BlockEx.key → exercise id
   done: Record<string, string>; // "w1d1" → workout id
   moves?: Record<string, string>; // "w1d2" → date she/Dad moved it to
+  startDate?: string | null; // first day of home sessions (defaults to "Date Start" on his sheet)
   next: SheetBlock | null; // a newer tab (Block 2) waiting for Week 3 to finish
   loads: Loads;
   written: Record<string, string>; // cell → what the app last wrote there
@@ -510,7 +511,8 @@ export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: s
     const dates = Array.from({ length: 7 }, (_, i) => addD(m, i));
     const doneHere = list.filter((x) => doneDates[x.key] && dates.includes(doneDates[x.key]))
       .map((x) => ({ ...x, date: doneDates[x.key], done: true, moved: false }));
-    const open = dates.filter((d) => d >= today && !doneHere.some((x) => x.date === d));
+    const begin = startOf(rec);
+    const open = dates.filter((d) => d >= today && (!begin || d >= begin) && !doneHere.some((x) => x.date === d));
     const room = Math.max(0, perWeek - doneHere.length);
     const want = queue.slice(0, Math.min(room, open.length));
     // moved sessions keep their day (if it's in this week and still open)
@@ -564,4 +566,13 @@ export async function weekSlots(athleteId: string, rec: SpencerRecord, monday: s
   const practice = new Set<string>();
   for (let m = mondayOf(today); m <= monday; m = addD(m, 7)) for (const x of await getSessions(athleteId, m)) if (x.status !== "skipped") practice.add(x.date);
   return planWeeks(athleteId, rec, monday, today, (d) => ({ date: d, blocks: blocksOn(sched, d).blocks, practice: practice.has(d) }));
+}
+
+/** First day of home sessions: Dad's choice, else "Date Start" on Spencer's sheet (M/D/YYYY). */
+export function startOf(rec: SpencerRecord): string | null {
+  if (rec.startDate) return rec.startDate;
+  const m = rec.block.start?.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (!m) return null;
+  const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+  return `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
 }
