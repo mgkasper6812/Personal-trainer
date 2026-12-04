@@ -9,7 +9,7 @@ import { formatSet, startPlanWorkout, startWorkout } from "@/lib/workout-client"
 import { sessionTitle } from "@/lib/schedule";
 import BackButton from "./BackButton";
 import RecordButton from "./ClipRecorder";
-import { ClipSheet, ClipThumb } from "./Clips";
+import { ClipSheet, ClipThumb, useClips } from "./Clips";
 import { ExerciseSheet } from "./ExerciseInfo";
 import SessionEditor from "./PracticeSession";
 import RecapForm from "./Recap";
@@ -25,7 +25,7 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
   const [err, setErr] = useState("");
   const [info, setInfo] = useState<string | null>(null);
   const [clip, setClip] = useState<Clip | null>(null);
-  const [sheet, setSheet] = useState<null | "move" | "edit">(null);
+  const [sheet, setSheet] = useState<null | "move" | "edit" | "attach">(null);
   const uq = athleteId ? `&user=${athleteId}` : "";
   const load = useCallback(() => api<Res>(`/api/w?type=${type}&ref=${encodeURIComponent(refId)}&today=${localDate()}${uq}`).then(setR, (e) => setErr(e.message)), [type, refId, uq]);
   useEffect(() => { load(); }, [load]);
@@ -62,6 +62,7 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
         <div style={{ marginTop: 10 }}>
           <RecordButton athleteId={athleteId} link={{ sessionId: p.sessionKey, date: p.date && p.date <= today ? p.date : today, kind: p.type === "practice" ? undefined : "workout", note: p.type === "gym" ? p.title : undefined }}
             label="Record a clip" onAdded={() => load()} />
+          <button className="link small" style={{ marginTop: 8 }} onClick={() => setSheet("attach")}>+ Add from Videos (clips already in the app)</button>
         </div>
         {p.clips.length > 0 && <div className="clip-grid" style={{ marginTop: 10 }}>{p.clips.map((c) => <ClipThumb key={c.id} c={c} onClick={() => setClip(c)} />)}</div>}
       </section>
@@ -129,6 +130,7 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
       {info && <ExerciseSheet id={info} onClose={() => setInfo(null)} />}
       {clip && <ClipSheet clip={clip} q={athleteId ? `?user=${athleteId}` : ""} canEdit onClose={() => setClip(null)} onChanged={() => load()} />}
       {sheet === "edit" && p.practice && <SessionEditor athleteId={r.athlete.id} initial={p.practice} canStart={false} onClose={() => setSheet(null)} onChanged={() => load()} />}
+      {sheet === "attach" && <AttachClips athleteId={athleteId} sessionKey={p.sessionKey} have={p.clips.map((c) => c.id)} onClose={() => setSheet(null)} onDone={() => { setSheet(null); load(); }} />}
       {sheet === "move" && <MoveDay current={p.date} ref_={p.ref} moved={p.moved} athleteId={r.athlete.id} onClose={() => setSheet(null)} onSaved={() => load()} />}
     </main>
   );
@@ -180,6 +182,28 @@ function MoveDay({ current, ref_, moved, athleteId, onClose, onSaved }: { curren
         {days.map((d) => <button key={d} disabled={busy} className={`chip ${d === current ? "on" : ""}`} onClick={() => move(d)}>{new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</button>)}
       </div>
       {moved && <button className="wide" style={{ marginTop: 10 }} disabled={busy} onClick={() => move(null)}>Back to the suggested day</button>}
+    </Sheet>
+  );
+}
+
+/** Attach clips already in the app (e.g. ones taken before this page existed) to this workout. */
+function AttachClips({ athleteId, sessionKey, have, onClose, onDone }: { athleteId?: string; sessionKey: string; have: string[]; onClose: () => void; onDone: () => void }) {
+  const { data } = useClips(athleteId);
+  const [pick, setPick] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const q = athleteId ? `?user=${athleteId}` : "";
+  const list = (data?.clips ?? []).filter((c) => !have.includes(c.id) && c.kind !== "reel").slice(0, 60);
+  async function attach() {
+    setBusy(true);
+    try { for (const id of pick) await api(`/api/clips${q}`, { body: { action: "update", id, sessionId: sessionKey } }); onDone(); } catch { setBusy(false); }
+  }
+  return (
+    <Sheet title="Add clips to this workout" onClose={onClose}>
+      {!data ? <p className="muted small"><span className="spinner" />Loading…</p> : !list.length ? <p className="small muted">No other clips yet.</p> : (<>
+        <p className="small muted" style={{ marginTop: 0 }}>Tap the ones from this workout. Clips already on another workout move here.</p>
+        <div className="clip-grid">{list.map((c) => <ClipThumb key={c.id} c={c} selected={pick.includes(c.id)} onClick={() => setPick((x) => (x.includes(c.id) ? x.filter((y) => y !== c.id) : [...x, c.id]))} />)}</div>
+        <button className="primary wide" style={{ marginTop: 12 }} disabled={!pick.length || busy} onClick={attach}>{busy ? "Adding…" : `Add ${pick.length || ""} clip${pick.length === 1 ? "" : "s"}`}</button>
+      </>)}
     </Sheet>
   );
 }

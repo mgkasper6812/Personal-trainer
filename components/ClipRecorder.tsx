@@ -20,6 +20,7 @@ export default function RecordButton({ athleteId, link, values = [], details = [
   const cam = useRef<HTMLInputElement>(null);
   const lib = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [batch, setBatch] = useState<File[] | null>(null);
   return (
     <>
       <span className={`rec-btns ${className}`}>
@@ -27,7 +28,11 @@ export default function RecordButton({ athleteId, link, values = [], details = [
         <button type="button" className="rec-btn ghost" onClick={() => lib.current?.click()} aria-label="Add a video from Photos">From Photos</button>
       </span>
       <input ref={cam} type="file" accept="video/*" capture="environment" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
-      <input ref={lib} type="file" accept="video/*" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+      <input ref={lib} type="file" accept="video/*" multiple hidden onChange={(e) => {
+        const fs = [...(e.target.files ?? [])]; e.target.value = "";
+        if (fs.length > 1) setBatch(fs.slice(0, 20)); else setFile(fs[0] ?? null);
+      }} />
+      {batch && <BatchUpload files={batch} athleteId={athleteId} link={link} onClose={() => setBatch(null)} onAdded={onAdded} />}
       {file && <UploadSheet file={file} athleteId={athleteId} link={link} values={values} details={details} onClose={() => setFile(null)} onAdded={onAdded} />}
     </>
   );
@@ -114,6 +119,46 @@ function UploadSheet({ file, athleteId, link, values, details, onClose, onAdded 
       </>)}
       <input className="note-input" style={{ marginTop: 8 }} placeholder="Note (what to look at)" value={note} onChange={(e) => setNote(e.target.value)} />
       <button className="wide" style={{ marginTop: 10 }} disabled={!clip} onClick={saveTags}>{clip ? "Done" : `Uploading ${Math.round(pct)}%…`}</button>
+    </Sheet>
+  );
+}
+
+/** Several videos from Photos at once: each uploads and lands on the same workout. */
+function BatchUpload({ files, athleteId, link, onClose, onAdded }: { files: File[]; athleteId?: string; link: ClipLink; onClose: () => void; onAdded?: (c: Clip) => void }) {
+  const [state, setState] = useState<{ pct: number; done: boolean; err: string }[]>(files.map(() => ({ pct: 0, done: false, err: "" })));
+  const started = useRef(false);
+  const q = athleteId ? `?user=${athleteId}` : "";
+  const kind = link.kind ?? kindForExercise(link.exerciseId);
+  const upd = (i: number, x: Partial<{ pct: number; done: boolean; err: string }>) => setState((s) => s.map((y, j) => (j === i ? { ...y, ...x } : y)));
+  if (!started.current) {
+    started.current = true;
+    (async () => {
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        try {
+          const [pathname, meta] = await Promise.all([uploadVideo(f, (pct) => upd(i, { pct })), posterAndDuration(f)]);
+          const r = await api<{ clip: Clip }>(`/api/clips${q}`, { body: {
+            action: "add", pathname, contentType: f.type, size: f.size, ...meta, kind, metric: metricForExercise(link.exerciseId, kind),
+            note: link.note ?? "", exerciseId: link.exerciseId ?? null, workoutId: link.workoutId ?? null, sessionId: link.sessionId ?? null, date: link.date ?? localDate(),
+          } });
+          upd(i, { done: true, pct: 100 }); onAdded?.(r.clip);
+        } catch (e) { upd(i, { err: (e as Error).message }); }
+      }
+    })();
+  }
+  const done = state.filter((x) => x.done).length;
+  const finished = state.every((x) => x.done || x.err);
+  return (
+    <Sheet title={finished ? `${done} of ${files.length} added` : `Adding ${files.length} videos…`} onClose={() => { if (finished || confirm("Stop adding the rest?")) onClose(); }}>
+      {files.map((f, i) => (
+        <div key={i} style={{ marginBottom: 8 }}>
+          <div className="row between small"><span>Video {i + 1} · {(f.size / 1048576).toFixed(0)} MB</span><span className={state[i].err ? "error" : "muted"}>{state[i].err ? "Failed" : state[i].done ? "✓" : `${Math.round(state[i].pct)}%`}</span></div>
+          {!state[i].done && !state[i].err && <div className="upload-bar"><div style={{ width: `${Math.max(3, state[i].pct)}%` }} /></div>}
+          {state[i].err && <p className="small error" style={{ margin: 0 }}>{state[i].err}</p>}
+        </div>
+      ))}
+      {finished && <button className="primary wide" onClick={onClose}>Done</button>}
+      {finished && <p className="small muted">Tap any clip to tag what it is, add the number, or mark the moment.</p>}
     </Sheet>
   );
 }

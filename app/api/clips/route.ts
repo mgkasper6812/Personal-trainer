@@ -43,6 +43,7 @@ function patchOf(b: Record<string, unknown>): Partial<Clip> {
   if ("detail" in b) p.detail = typeof b.detail === "string" && b.detail.trim() ? b.detail.trim().slice(0, 60) : null;
   if (typeof b.starred === "boolean") p.starred = b.starred;
   if (typeof b.highlight === "boolean") p.highlight = b.highlight;
+  if ("sessionId" in b) p.sessionId = typeof b.sessionId === "string" && b.sessionId ? b.sessionId.slice(0, 80) : null; // attach to / detach from a workout
   return p;
 }
 
