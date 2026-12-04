@@ -31,7 +31,7 @@ type TodayRes = {
   weekStats: { done: number; planned: number; activeMin: number; eveningsOnPlan: number; eveningsLogged: number };
   date: string; weekday: string; hasProfile: boolean; hasProgram: boolean; profileKind: "adult" | "athlete" | null;
   program: { title: string; week: number; blockWeeks: number; weekInfo: { theme: string; deload: boolean } | null } | null;
-  spencer: { plan: SessionPlan | null; doneToday: boolean; done: number; total: number; sync: string | null; pending: boolean } | null;
+  spencer: { plan: SessionPlan | null; doneToday: boolean; offDay: { date: string; week: number; day: number; title: string } | null; nextPlan: SessionPlan | null; done: number; total: number; sync: string | null; pending: boolean } | null;
   slotNote: string | null; startDate: string | null; routine: Routine | null; baseRoutineKey: string | null; readiness: Readiness | null;
   checkIn: CheckIn | null; evening: EveningLog | null;
   tonight: { tvTime: string; kitchenCloses: string | null; swaps: string[]; plan: unknown } | null;
@@ -158,7 +158,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   const rows: Row[] = [
     { id: "checkin", title: "Check in", value: d.checkIn ? STATUS[r?.status ?? "green"] : self ? "30 sec" : "Not yet", state: d.checkIn ? "done" : "todo" },
     { id: "workout", title: "Workout", state: workoutDone ? "done" : hasWorkout ? "todo" : "rest",
-      value: workoutDone ? d.workoutsToday.map((w) => w.name).join(", ") : sp ? `Week ${sp.week} · Day ${sp.day} — ${sp.title}` : hasWorkout ? `${d.routine!.name} · ~${d.routine!.estMinutes} min` : preStart ? "Program hasn't started" : d.slotNote ?? "Rest day" },
+      value: workoutDone ? d.workoutsToday.map((w) => w.name).join(", ") : sp ? `Week ${sp.week} · Day ${sp.day} — ${sp.title}` : d.spencer?.offDay && !d.routine ? `Off · Spencer Day ${d.spencer.offDay.day} ${new Date(`${d.spencer.offDay.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" })}` : hasWorkout ? `${d.routine!.name} · ~${d.routine!.estMinutes} min` : preStart ? "Program hasn't started" : d.slotNote ?? "Rest day" },
     ...(d.practice.length ? [{ id: "practice" as const, title: withDad, state: (practiceLeft.length ? "todo" : "done") as Row["state"],
       value: d.practice.map((p) => `${fmtTime(p.start)} · ${LOCATION_SHORT[p.location]}`).join(", ") }] : []),
     ...(adult ? [{ id: "food" as const, title: "Food", value: food[0] ? fs.text : "…", state: fs.state }] : []),
@@ -300,6 +300,18 @@ function PlanCard({ d, date, self }: { d: TodayRes; date: string; self: boolean 
     </section>
   );
   if (d.spencer?.plan) return <SpencerCard d={d} plan={d.spencer.plan} date={date} self={self} />;
+  if (d.spencer && !d.routine) {
+    const o = d.spencer.offDay; const np = d.spencer.nextPlan;
+    return (
+      <section className="hero">
+        <div className="eyebrow hero-eyebrow">Spencer · {d.spencer.done}/{d.spencer.total} done</div>
+        <h2 className="hero-title">Off today</h2>
+        <p className="small muted">{o ? `Next: Week ${o.week} Day ${o.day} (${o.title}) on ${new Date(`${o.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "long" })}.` : "Nothing pencilled in this week."} Recovery is part of the plan.</p>
+        {self && np && <button className="big wide" onClick={() => startPlanWorkout(np, date)}>Do Day {np.day} today instead</button>}
+        <Link href={`/week${self ? "" : `?athlete=${d.user.id}`}`} className="small" style={{ display: "block", marginTop: 10 }}>See the week →</Link>
+      </section>
+    );
+  }
   if (d.startDate && date < d.startDate) {
     const days = Math.round((Date.parse(`${d.startDate}T12:00:00`) - Date.parse(`${date}T12:00:00`)) / 86400000);
     return (

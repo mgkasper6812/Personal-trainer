@@ -704,3 +704,4 @@ label.reel-range { flex-direction: row; align-items: center; }
 .sp-ex:last-child { border-bottom: 0; }
 .sp-ex button.link { text-align: left; font-weight: 600; }
 .code-box { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 11px; min-height: 140px; }
+.wchip.done { opacity: .65; }

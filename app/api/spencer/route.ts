@@ -62,6 +62,16 @@ export const POST = handle(async (req) => {
   const b = await body<Record<string, unknown>>(req);
   const parentOnly = () => (me.role === "parent" ? null : bad("Dad sets this up from his own login.", 403));
 
+  if (b.action === "move") {
+    // move a pencilled-in session to another day (or back to the suggestion with date null)
+    const rec = await getSpencer(athlete.id);
+    if (!rec) return bad("No plan yet");
+    const k = String(b.session ?? ""); if (!/^w\dd\d$/.test(k)) return bad("Bad session");
+    const moves = { ...(rec.moves ?? {}) };
+    if (typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.date)) moves[k] = b.date; else delete moves[k];
+    await saveSpencer(athlete.id, { ...rec, moves });
+    return ok({ ok: true });
+  }
   if (b.action === "sync") { const s = await syncSheet(athlete.id); return ok({ sync: s, ...(await view(await getSpencer(athlete.id), athlete.id, me.role === "parent")) }); }
 
   const deny = parentOnly(); if (deny) return deny;

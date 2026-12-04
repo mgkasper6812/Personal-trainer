@@ -5,7 +5,7 @@ import { bad, handle, ok } from "@/lib/http";
 import { adjustRoutine, evaluate } from "@/lib/rules";
 import { getPracticeSettings, getSchedule, getSessions } from "@/lib/practice-data";
 import { blocksOn } from "@/lib/schedule";
-import { getSpencer, progress as spencerProgress, sessionPlan } from "@/lib/spencer-data";
+import { getSpencer, progress as spencerProgress, sessionPlan, weekSlots } from "@/lib/spencer-data";
 
 export const GET = handle(async (req) => {
   const me = await requireUser();
@@ -28,15 +28,27 @@ export const GET = handle(async (req) => {
   const base0 = slot?.routineKey ? p!.routines.find((r) => r.key === slot.routineKey) ?? null : null;
   // Spencer's block (in order, whenever she trains) replaces the old weekday trainer routines
   const sp = target.role === "athlete" ? await getSpencer(target.id) : null;
-  let spencer: { plan: Awaited<ReturnType<typeof sessionPlan>>; doneToday: boolean; done: number; total: number; sync: string | null; pending: boolean } | null = null;
+  type SP = Awaited<ReturnType<typeof sessionPlan>>;
+  let spSlots: Awaited<ReturnType<typeof weekSlots>> = [];
+  let spencer: { plan: SP; doneToday: boolean; offDay: { date: string; week: number; day: number; title: string } | null; nextPlan: SP; done: number; total: number; sync: string | null; pending: boolean } | null = null;
   if (sp) {
     const pr = spencerProgress(sp);
     const todayIds = workouts.filter((w) => w.date === date).map((w) => w.id);
     const doneTodayKey = Object.entries(sp.done).find(([, id]) => todayIds.includes(id))?.[0];
-    const show = doneTodayKey ? { week: Number(doneTodayKey[1]), day: Number(doneTodayKey[3]) } : pr.next;
-    spencer = { plan: show ? await sessionPlan(target.id, sp, show.week, show.day) : null, doneToday: !!doneTodayKey, done: pr.done, total: pr.total, sync: sp.sync?.msg ?? null, pending: sp.pending };
+    // pencilled-in days (Week page): today is a Spencer day only if one is planned today
+    const slots = await weekSlots(target.id, sp, mondayOf(date), date);
+    spSlots = slots;
+    const planned = slots.find((x) => x.date === date && !x.done);
+    const upcoming = slots.find((x) => !x.done && x.date > date) ?? null;
+    const show = doneTodayKey ? { week: Number(doneTodayKey[1]), day: Number(doneTodayKey[3]) } : planned ?? null;
+    spencer = {
+      plan: show ? await sessionPlan(target.id, sp, show.week, show.day) : null, doneToday: !!doneTodayKey,
+      offDay: !show ? (upcoming ? { date: upcoming.date, week: upcoming.week, day: upcoming.day, title: upcoming.title } : null) : null,
+      nextPlan: !show && pr.next ? await sessionPlan(target.id, sp, pr.next.week, pr.next.day) : null,
+      done: pr.done, total: pr.total, sync: sp.sync?.msg ?? null, pending: sp.pending,
+    };
   }
-  const base = sp && base0?.key.startsWith("t-") ? null : base0;
+  const base = sp ? null : base0; // while Spencer's block runs, his days are her strength work
   const readiness = profile ? evaluate(profile, target.name, checkIn, yesterday, base) : null;
   const routine = base && readiness ? adjustRoutine(base, readiness) : base;
   const week = rec ? Math.floor(Math.max(0, daysBetween(rec.startDate, date)) / 7) + 1 : null;
@@ -47,7 +59,9 @@ export const GET = handle(async (req) => {
     const dw = new Date(`${d}T12:00:00Z`).getUTCDay();
     const s = p?.schedule.find((x) => x.dayOfWeek === dw);
     const r = s?.routineKey ? p!.routines.find((x) => x.key === s.routineKey) : null;
-    return { date: d, dow: dw, routine: rec && d >= rec.startDate ? r?.name ?? null : null, done: workouts.some((w) => w.date === d) };
+    const sl = spSlots.find((x) => x.date === d);
+    const routine = sp ? (sl ? `Spencer Day ${sl.day}` : null) : rec && d >= rec.startDate ? r?.name ?? null : null;
+    return { date: d, dow: dw, routine, done: workouts.some((w) => w.date === d) };
   });
 
   // This week's numbers for the rings

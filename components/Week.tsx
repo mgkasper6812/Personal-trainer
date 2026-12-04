@@ -13,12 +13,14 @@ import SessionEditor, { DrillLibrary } from "./PracticeSession";
 import TrainerImport from "./TrainerImport";
 import { Chips, Stepper } from "./ui";
 
-type Day = { date: string; athlete: Block[]; athleteChanged: boolean; parent: Block[]; parentChanged: boolean; homeWorkout: string | null; trainerRoutine: boolean; sunset: string };
+type Slot = { key: string; week: number; day: number; title: string; lower: boolean; date: string; done: boolean; moved: boolean };
+type Day = { date: string; athlete: Block[]; athleteChanged: boolean; parent: Block[]; parentChanged: boolean; homeWorkout: string | null; trainerRoutine: boolean; sunset: string; spencer: Slot[] };
 type WeekRes = {
   me: { id: string; role: "parent" | "athlete" };
   athlete: { id: string; name: string }; parent: { id: string; name: string } | null;
   monday: string; days: Day[]; settings: PracticeSettings; sessions: Session[]; suggestions: Suggestion[];
   hasSchedule: boolean; parentHasSchedule: boolean;
+  spencer: { title: string; done: number; total: number; next: { week: number; day: number; title: string } | null } | null;
   trainer: { title: string; notes: string; importedAt: string; sheetUrl: string | null; days: { dow: number; name: string }[] } | null;
 };
 
@@ -29,7 +31,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
   const [d, setD] = useState<WeekRes | null>(null);
   const [err, setErr] = useState("");
   const [sheet, setSheet] = useState<null | { k: "usual"; parent: boolean } | { k: "day"; date: string; parent: boolean } | { k: "shifts" } | { k: "trainer"; sync: boolean }
-    | { k: "session"; s: Session } | { k: "settings" } | { k: "drills" } | { k: "custom" }>(null);
+    | { k: "session"; s: Session } | { k: "settings" } | { k: "drills" } | { k: "custom" } | { k: "move"; slot: Slot }>(null);
   const today = localDate();
 
   const load = useCallback(async () => {
@@ -136,9 +138,14 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
               </div>
               <div className="wday-items">
                 {x.athlete.map((b, i) => <span key={i} className={`wchip k-${b.kind}`}>{blockText(b)}</span>)}
+                {x.spencer.map((sl) => (
+                  <button key={sl.key} className={`wchip k-workout trainer ${sl.done ? "done" : ""}`} onClick={() => sl.done ? undefined : setSheet({ k: "move", slot: sl })}>
+                    {sl.done ? "✓ " : ""}Spencer · Wk {sl.week} Day {sl.day} · {sl.lower ? "Lower" : "Upper"}{sl.moved ? " (moved)" : ""}
+                  </button>
+                ))}
                 {x.homeWorkout && <span className={`wchip k-workout ${x.trainerRoutine ? "trainer" : ""}`}>{x.trainerRoutine ? "Trainer · " : ""}{x.homeWorkout}</span>}
                 {ss.map((s) => <button key={s.id} className="wchip k-practice" onClick={() => setSheet({ k: "session", s })}>Practice {fmtTime(s.start)} · {LOCATION_SHORT[s.location]}</button>)}
-                {!x.athlete.length && !x.homeWorkout && !ss.length && <span className="small muted">Free</span>}
+                {!x.athlete.length && !x.homeWorkout && !ss.length && !x.spencer.length && <span className="small muted">Free</span>}
               </div>
               {dad && x.parent.length > 0 && <div className="small muted" style={{ marginTop: 4 }}>You: {x.parent.map(blockText).join(", ")}</div>}
             </div>
@@ -152,9 +159,13 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
       {dad && <button className="small wide" style={{ marginBottom: 14 }} onClick={() => setSheet({ k: "usual", parent: true })}>Your availability (work hours)</button>}
 
       {/* ---- Trainer ---- */}
-      <div className="section-label">Trainer&apos;s home plan</div>
+      <div className="section-label">{d.spencer ? "Spencer's plan" : "Trainer's home plan"}</div>
       <section className="card">
-        {d.trainer ? (<>
+        {d.spencer ? (<>
+          <div className="row between"><b>{d.spencer.title}</b><span className="small muted">{d.spencer.done}/{d.spencer.total} done</span></div>
+          <p className="small muted" style={{ margin: "6px 0" }}>{d.spencer.next ? `Next: Week ${d.spencer.next.week} Day ${d.spencer.next.day} — ${d.spencer.next.title}. ` : "Block finished. "}Sessions are pencilled in around school, team practice and practice with {dad ? "you" : "Dad"}, in order, never two lower-body days in a row. Tap one to move it.</p>
+          <Link href={dad ? `/spencer?user=${d.athlete.id}` : "/spencer"} className="small">Whole block, demos &amp; sheet →</Link>
+        </>) : d.trainer ? (<>
           <div className="row between"><b>{d.trainer.title}</b><span className="small muted">Updated {shortDate(d.trainer.importedAt.slice(0, 10))}</span></div>
           <ul className="plain-list" style={{ margin: "8px 0" }}>
             {d.trainer.days.map((t) => <li key={t.dow}><b>{DAY_SHORT[t.dow]}</b> · {t.name}</li>)}
@@ -181,6 +192,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
       {sheet?.k === "session" && <SessionEditor key={sheet.s.id} athleteId={d.athlete.id} initial={sheet.s} canStart={!dad} onClose={() => setSheet(null)} onChanged={load} />}
       {sheet?.k === "drills" && <DrillLibrary athleteId={d.athlete.id} onClose={() => setSheet(null)} />}
       {sheet?.k === "settings" && <PracticeSettingsSheet athleteId={d.athlete.id} s={d.settings} dadName={dadName} onClose={() => setSheet(null)} onSaved={load} />}
+      {sheet?.k === "move" && <MoveSheet slot={sheet.slot} days={d.days} today={today} athleteId={d.athlete.id} onClose={() => setSheet(null)} onSaved={load} />}
       {sheet?.k === "custom" && <CustomPick days={d.days} minutes={d.settings.minutes} today={today} onPick={(x) => { setSheet(null); pick(x); }} onClose={() => setSheet(null)} />}
     </main>
   );
@@ -234,6 +246,29 @@ function CustomPick({ days, minutes, today, onPick, onClose }: { days: Day[]; mi
       {clash && <p className="small warn">Overlaps {blockText(clash)}.</p>}
       {day && <p className="small muted">{fmtRange({ start, end })} · sunset about {fmtTime(day.sunset)}</p>}
       <button className="primary wide" onClick={() => onPick({ date, start, location: loc })}>Add practice</button>
+    </Sheet>
+  );
+}
+
+function MoveSheet({ slot, days, today, athleteId, onClose, onSaved }: { slot: Slot; days: Day[]; today: string; athleteId: string; onClose: () => void; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  async function move(date: string | null) {
+    setBusy(true);
+    try { await api(`/api/spencer?user=${athleteId}`, { body: { action: "move", session: slot.key, date } }); onSaved(); onClose(); } catch { setBusy(false); }
+  }
+  return (
+    <Sheet title={`Week ${slot.week} · Day ${slot.day}`} onClose={onClose}>
+      <p className="small muted" style={{ marginTop: 0 }}>{slot.title}. Move it to:</p>
+      <div className="chips">
+        {days.filter((x) => x.date >= today).map((x) => (
+          <button key={x.date} disabled={busy} className={`chip ${x.date === slot.date ? "on" : ""}`} onClick={() => move(x.date)}>
+            {DAY_SHORT[DOW(x.date)]} {shortDate(x.date)}{x.spencer.some((y) => y.key !== slot.key) ? " ·" : ""}
+          </button>
+        ))}
+      </div>
+      <p className="small muted">Days with a dot already have a Spencer session.</p>
+      {slot.moved && <button className="wide" disabled={busy} onClick={() => move(null)}>Back to the suggested day</button>}
+      <Link href="/spencer" className="small" style={{ display: "block", marginTop: 10 }}>See the session →</Link>
     </Sheet>
   );
 }

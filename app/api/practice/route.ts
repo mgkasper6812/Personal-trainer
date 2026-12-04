@@ -12,6 +12,7 @@ import {
 } from "@/lib/schedule";
 import type { Routine } from "@/lib/schemas";
 import { radarFor } from "@/lib/radar";
+import { getSpencer, progress as spProgress, weekSlots } from "@/lib/spencer-data";
 
 export const maxDuration = 120;
 
@@ -38,23 +39,31 @@ async function weekView(athleteId: string, parentId: string | null, monday: stri
   ]);
   const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const p = rec?.program;
+  // Spencer's block replaces the old weekday trainer routines
+  const sp = await getSpencer(athleteId);
+  const slots = sp ? await weekSlots(athleteId, sp, monday, today) : [];
   const homeWorkout = (d: string) => {
+    const sl = slots.find((x) => x.date === d);
+    if (sl) return `Spencer Day ${sl.day}`;
     if (rec && d < rec.startDate) return null;
     const s = p?.schedule.find((x) => x.dayOfWeek === DOW(d));
+    if (sp) return null; // Spencer's block replaces the app's weekday routines
     return s?.routineKey ? p!.routines.find((r) => r.key === s.routineKey)?.name ?? null : null;
   };
   const days = dates.map((date) => {
     const a = blocksOn(aSched, date); const pa = blocksOn(pSched, date);
     const s = p?.schedule.find((x) => x.dayOfWeek === DOW(date));
-    return { date, athlete: a.blocks, athleteChanged: a.changed, parent: pa.blocks, parentChanged: pa.changed, homeWorkout: homeWorkout(date),
-      homeWorkoutKey: s?.routineKey ?? null, trainerRoutine: !!s?.routineKey?.startsWith("t-"), sunset: fromMin(sunsetMin(date)) };
+    const spencer = slots.filter((x) => x.date === date);
+    return { date, athlete: a.blocks, athleteChanged: a.changed, parent: pa.blocks, parentChanged: pa.changed, homeWorkout: spencer.length ? null : homeWorkout(date),
+      homeWorkoutKey: s?.routineKey ?? null, trainerRoutine: !!s?.routineKey?.startsWith("t-"), sunset: fromMin(sunsetMin(date)), spencer };
   });
   const picked = sessions.filter((s) => s.status !== "skipped");
   const suggestions = suggestSlots({ dates, today, settings, picked, homeWorkout,
     athlete: (d) => blocksOn(aSched, d).blocks, parent: (d) => blocksOn(pSched, d).blocks }).slice(0, 5);
   return { days, settings, sessions, suggestions, hasSchedule: aSched.usual.some((d) => d.length) || Object.keys(aSched.overrides).length > 0,
     parentHasSchedule: !!pSched && (pSched.usual.some((d) => d.length) || Object.keys(pSched.overrides).length > 0),
-    trainer: trainer ? { title: trainer.title, notes: trainer.notes, importedAt: trainer.importedAt, sheetUrl: trainer.sheetUrl,
+    spencer: sp ? { title: sp.block.title, done: spProgress(sp).done, total: spProgress(sp).total, next: spProgress(sp).next } : null,
+    trainer: sp ? null : trainer ? { title: trainer.title, notes: trainer.notes, importedAt: trainer.importedAt, sheetUrl: trainer.sheetUrl,
       days: trainer.days.map((d) => ({ dow: d.dayOfWeek, name: trainer.routines.find((r) => r.key === d.routineKey)?.name ?? "" })) } : null };
 }
 

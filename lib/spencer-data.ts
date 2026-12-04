@@ -5,6 +5,9 @@ import { addAlert, getWorkout } from "./data";
 import { db } from "./db";
 import { getExercise, type ExerciseKind } from "./exercises";
 import { send } from "./push";
+import { getSchedule, getSessions } from "./practice-data";
+import { blocksOn } from "./schedule";
+import { mondayOf } from "./dates";
 import {
   csvGrid, dayKey, diffBlocks, e1rm, loadFor, maxFor, parseBlock, sessions,
   type BlockEx, type Grid, type Loads, type Section, type SheetBlock,
@@ -22,6 +25,7 @@ export type SpencerRecord = {
   block: SheetBlock;
   exerciseIds: Record<string, string>; // BlockEx.key → exercise id
   done: Record<string, string>; // "w1d1" → workout id
+  moves?: Record<string, string>; // "w1d2" → date she/Dad moved it to
   next: SheetBlock | null; // a newer tab (Block 2) waiting for Week 3 to finish
   loads: Loads;
   written: Record<string, string>; // cell → what the app last wrote there
@@ -466,4 +470,98 @@ export async function onWorkoutDeleted(athleteId: string, workoutId: string) {
   if (!k) return;
   const done = { ...rec.done }; delete done[k];
   await saveSpencer(athleteId, { ...rec, done, pending: true });
+}
+
+// ---------- pencilling sessions into her week
+
+export type WeekSlot = { key: string; week: number; day: number; title: string; lower: boolean; date: string; done: boolean; moved: boolean };
+type DayInfo = { date: string; blocks: { kind: string; start: string; end: string }[]; practice: boolean };
+const isLower = (t: string) => /lower/i.test(t);
+const addD = (d: string, n: number) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const gap = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
+
+/** How good a day is for one of Spencer's sessions (higher = better). */
+function dayScore(d: DayInfo, next: DayInfo | undefined, lower: boolean) {
+  let s = 0;
+  if (d.blocks.some((b) => b.kind === "trainer")) s -= 6; // already in the gym with him
+  if (d.blocks.some((b) => b.kind === "team")) s -= 3; // team practice / games
+  if (d.blocks.some((b) => b.kind === "lesson")) s -= 1;
+  if (d.practice) s -= 1;
+  if (lower && next?.blocks.some((b) => b.kind === "team")) s -= 1; // legs fresh for team practice
+  const dow = new Date(`${d.date}T12:00:00Z`).getUTCDay();
+  if (dow === 0 || dow === 6) s += 1;
+  return s;
+}
+
+/**
+ * Sessions for the week of `monday`: done ones on the day she did them, the rest pencilled in order on the best open days
+ * (lower-body days never back to back). Later weeks continue the sequence as if the earlier weeks go to plan.
+ */
+export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: string, today: string, dayInfo: (d: string) => DayInfo): Promise<WeekSlot[]> {
+  const list = sessions(rec.block).map((x) => ({ ...x, key: dayKey(x.week, x.day), lower: isLower(x.title) }));
+  const doneDates: Record<string, string> = {};
+  for (const [k, id] of Object.entries(rec.done)) { const w = await getWorkout(athleteId, id); if (w) doneDates[k] = w.date; }
+  const perWeek = rec.block.days.length;
+  const thisMonday = mondaysOf(today);
+  let queue = list.filter((x) => !doneDates[x.key]);
+  let out: WeekSlot[] = [];
+  // walk week by week from the current week to the one asked for
+  for (let m = thisMonday; m <= monday; m = addD(m, 7)) {
+    const dates = Array.from({ length: 7 }, (_, i) => addD(m, i));
+    const doneHere = list.filter((x) => doneDates[x.key] && dates.includes(doneDates[x.key]))
+      .map((x) => ({ ...x, date: doneDates[x.key], done: true, moved: false }));
+    const open = dates.filter((d) => d >= today && !doneHere.some((x) => x.date === d));
+    const room = Math.max(0, perWeek - doneHere.length);
+    const want = queue.slice(0, Math.min(room, open.length));
+    // moved sessions keep their day (if it's in this week and still open)
+    const pinned = want.filter((x) => rec.moves?.[x.key] && open.includes(rec.moves[x.key]));
+    const free = want.filter((x) => !pinned.includes(x));
+    const freeDates = open.filter((d) => !pinned.some((x) => rec.moves![x.key] === d));
+    const info = new Map(dates.concat(addD(m, 7)).map((d) => [d, dayInfo(d)]));
+    // best in-order assignment of `free` to increasing dates
+    let best: { score: number; pick: string[] } = { score: -Infinity, pick: [] };
+    const fixed = [...doneHere.map((x) => ({ date: x.date, lower: x.lower })), ...pinned.map((x) => ({ date: rec.moves![x.key], lower: x.lower }))];
+    // place the first n of `free` (in order); anything that doesn't fit well rolls to next week
+    const go = (i: number, from: number, pick: string[], score: number, n = free.length) => {
+      if (i === n) {
+        const all = [...fixed, ...pick.map((d, j) => ({ date: d, lower: free[j].lower }))].sort((a, b) => a.date.localeCompare(b.date));
+        score -= (free.length - n) * 5;
+        let pen = 0;
+        for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
+          const g = Math.abs(gap(all[a].date, all[b].date));
+          if (all[a].lower && all[b].lower && g <= 1) pen += 8;
+          if (g === 1) pen += 1; // prefer a day off between sessions
+        }
+        if (score - pen > best.score) best = { score: score - pen, pick: [...pick] };
+        return;
+      }
+      for (let k = from; k <= freeDates.length - (n - i); k++) {
+        const d = freeDates[k];
+        go(i + 1, k + 1, [...pick, d], score + dayScore(info.get(d)!, info.get(addD(d, 1)), free[i].lower), n);
+      }
+    };
+    for (let n = free.length; n >= 0; n--) go(0, 0, [], 0, n);
+    const placed = [
+      ...pinned.map((x) => ({ ...x, date: rec.moves![x.key], done: false, moved: true })),
+      ...free.map((x, j) => ({ ...x, date: best.pick[j], done: false, moved: false })).filter((x) => x.date),
+    ];
+    const weekSlots = [...doneHere, ...placed].sort((a, b) => a.date.localeCompare(b.date));
+    if (m === monday) out = weekSlots.map(({ key, week, day, title, lower, date, done, moved }) => ({ key, week, day, title, lower, date, done, moved }));
+    queue = queue.filter((x) => !placed.some((y) => y.key === x.key));
+  }
+  if (monday < thisMonday) {
+    // past weeks: only what she did
+    const dates = Array.from({ length: 7 }, (_, i) => addD(monday, i));
+    out = list.filter((x) => doneDates[x.key] && dates.includes(doneDates[x.key])).map((x) => ({ key: x.key, week: x.week, day: x.day, title: x.title, lower: x.lower, date: doneDates[x.key], done: true, moved: false }));
+  }
+  return out;
+}
+const mondaysOf = (d: string) => { const x = new Date(`${d}T12:00:00Z`); const dow = (x.getUTCDay() + 6) % 7; return addD(d, -dow); };
+
+/** Her week with Spencer's sessions pencilled in, using her schedule and practices with Dad. */
+export async function weekSlots(athleteId: string, rec: SpencerRecord, monday: string, today: string) {
+  const sched = await getSchedule(athleteId);
+  const practice = new Set<string>();
+  for (let m = mondayOf(today); m <= monday; m = addD(m, 7)) for (const x of await getSessions(athleteId, m)) if (x.status !== "skipped") practice.add(x.date);
+  return planWeeks(athleteId, rec, monday, today, (d) => ({ date: d, blocks: blocksOn(sched, d).blocks, practice: practice.has(d) }));
 }
