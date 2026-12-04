@@ -135,7 +135,7 @@ export default function ClipsPage({ athleteId, canEdit }: { athleteId?: string; 
   };
   return (
     <main>
-      <BackButton fallback="/numbers" />
+      <BackButton fallback="/week" />
       <div className="row between" style={{ alignItems: "flex-end" }}>
         <div><span className="eyebrow">{data.athlete.name}</span><h1 style={{ margin: 0 }}>Videos</h1></div>
         {data.clips.length > 1 && <button className="link" onClick={() => setPick(pick ? null : [])}>{pick ? "Cancel" : "Compare"}</button>}

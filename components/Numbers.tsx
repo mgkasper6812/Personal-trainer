@@ -275,7 +275,7 @@ export default function Numbers({ viewUser }: { viewUser: string | null }) {
       {!d.self && <BackButton fallback="/family" />}
       <div className="row between" style={{ marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>{d.self ? "Numbers" : `${d.athlete.name}'s numbers`}</h1>
-        <span className="row" style={{ gap: 12 }}><Link href={`/clips${q}`} className="small">Videos ›</Link><Link href={`/progress${q}`} className="small">Records ›</Link></span>
+        <span className="row" style={{ gap: 12 }}><Link href={`/progress${q}`} className="small">Records ›</Link></span>
       </div>
       <PlayerCard d={d} />
       {err && <p className="error">{err}</p>}

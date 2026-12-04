@@ -84,6 +84,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
           <button aria-label="Next week" onClick={() => setMonday(addDaysLocal(d.monday, 7))}>›</button>
         </div>
       </header>
+      <div className="week-links"><Link href={`/clips?user=${d.athlete.id}`}>{her}&rsquo;s videos</Link><Link href={`/spencer?user=${d.athlete.id}`}>Spencer&rsquo;s plan</Link></div>
       {err && <p className="error">{err}</p>}
       {!dad && <Link href="/routines" className="week-link">My routines &amp; training plan <span>›</span></Link>}
 
@@ -321,6 +322,7 @@ function AthleteWeek({ d, today, load, setMonday, err }: { d: WeekRes; today: st
           <button aria-label="Next week" onClick={() => setMonday(addDaysLocal(d.monday, 7))}>›</button>
         </div>
       </header>
+      <div className="week-links"><Link href="/clips">Videos</Link><Link href="/clips/reel">Make a highlight video</Link></div>
       {err && <p className="error">{err}</p>}
       <section className="aw-list">
         {d.days.map((x) => {

@@ -3,7 +3,7 @@ import Link from "next/link";
 import BackButton from "./BackButton";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
-import { IconChart, IconChevron, IconHeart, IconUser, IconUsers, IconWatch } from "./icons";
+import { IconCamera, IconChart, IconChevron, IconHeart, IconUser, IconUsers, IconWatch } from "./icons";
 import { SHORTCUT_NAME } from "./WorkoutDetail";
 import NotificationSettings from "./NotificationSettings";
 import OpenSideButton from "./OpenSideButton";
@@ -30,6 +30,8 @@ export default function Settings({ name, role, others = [] }: { name: string; ro
         {others.map((o) => <OpenSideButton key={o.id} id={o.id} name={o.name} className="menu-row"><IconUsers /><span>View {o.name}&rsquo;s app</span><IconChevron size={18} /></OpenSideButton>)}
         {role === "parent" && <Link href="/me/health" className="menu-row"><IconHeart /><span>Health bio</span><IconChevron size={18} /></Link>}
         {role === "parent" && <Link href="/family" className="menu-row"><IconUsers /><span>Family &amp; alerts</span><IconChevron size={18} /></Link>}
+        {role === "athlete" && <Link href="/clips" className="menu-row"><IconCamera /><span>Videos</span><IconChevron size={18} /></Link>}
+        {others.map((o) => <Link key={`v${o.id}`} href={`/clips?user=${o.id}`} className="menu-row"><IconCamera /><span>{o.name}&rsquo;s videos</span><IconChevron size={18} /></Link>)}
         <Link href="/progress" className="menu-row"><IconChart /><span>Progress</span><IconChevron size={18} /></Link>
         <Link href="/history" className="menu-row"><IconChart /><span>Workout history</span><IconChevron size={18} /></Link>
         {others.map((o) => <Link key={`wk${o.id}`} href={`/week?athlete=${o.id}`} className="menu-row"><IconUsers /><span>{o.name}&rsquo;s week &amp; practice</span><IconChevron size={18} /></Link>)}
