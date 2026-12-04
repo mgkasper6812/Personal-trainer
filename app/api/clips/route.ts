@@ -1,7 +1,7 @@
 import { head } from "@vercel/blob";
 import { requireUser } from "@/lib/auth";
 import { ALL_CLIP_KINDS, CLIP_KIND_LABEL, clipTitle, kindForExercise, metricForExercise, type Clip, type ClipKind } from "@/lib/clips";
-import { addClip, blobMode, findClip, getClips, localFile, removeClip, storageReady, updateClip } from "@/lib/clips-data";
+import { addClip, blobMode, findClip, getClips, getFrames, localFile, removeClip, storageReady, updateClip } from "@/lib/clips-data";
 import { draftReel, reviewClip } from "@/lib/coach";
 import { isDate } from "@/lib/dates";
 import { EXERCISE_BY_ID } from "@/lib/exercises";
@@ -80,7 +80,11 @@ export const POST = handle(async (req) => {
       starred: kind === "reel", // finished highlight videos are kept
       highlight: false, keep: false, expiresAt: null, review: null,
     };
-    return ok({ clip: await addClip(clip, poster) });
+    const frames = (Array.isArray(b.frames) ? b.frames : []).slice(0, 6)
+      .filter((f): f is { t: number; img: string } => !!f && typeof f === "object" && typeof (f as { t: unknown }).t === "number" && typeof (f as { img: unknown }).img === "string"
+        && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test((f as { img: string }).img) && (f as { img: string }).img.length < 120_000);
+    if (frames.length) clip.frames = frames.length;
+    return ok({ clip: await addClip(clip, poster, frames) });
   }
 
   if (b.action === "reelDraft") return ok(await reelDraft(athlete.id, b));
@@ -113,12 +117,17 @@ async function reelDraft(athleteId: string, b: Record<string, unknown>) {
   const clips = ids.map((id) => all.find((c) => c.id === id)).filter((c): c is Clip => !!c);
   if (!clips.length) throw new Error("Pick at least one clip.");
   const frames = (b.frames && typeof b.frames === "object" ? b.frames : {}) as Record<string, { t: number[]; images: unknown }>;
-  const items = clips.map((c, i) => {
+  const items = await Promise.all(clips.map(async (c, i) => {
     const f = frames[c.id];
-    const imgs = f ? dataImages(f.images, 3) : [];
-    const times = Array.isArray(f?.t) ? f.t.filter((x) => typeof x === "number").slice(0, imgs.length) : [];
+    let imgs = f ? dataImages(f.images, 3) : [];
+    let times = Array.isArray(f?.t) ? f.t.filter((x) => typeof x === "number").slice(0, imgs.length) : [];
+    if (!imgs.length) {
+      // stills saved when the clip was uploaded
+      const st = await getFrames(c.id);
+      imgs = dataImages(st.map((x) => x.img), 5); times = st.slice(0, imgs.length).map((x) => x.t);
+    }
     return { c, i, imgs, times };
-  });
+  }));
   const r = await draftReel(items.map(({ c, i, imgs, times }) => ({
     n: i + 1, title: untagged(c) ? "Untagged clip" : clipTitle(c), kind: untagged(c) ? "unknown" : CLIP_KIND_LABEL[c.kind], duration: c.duration ?? 6, mark: c.mark,
     number: clipNumber(c), detail: c.detail ?? "", note: c.note, frameTimes: times, images: imgs,

@@ -12,6 +12,9 @@ import { METRIC_BY_KEY } from "./numbers";
 
 const key = (athleteId: string) => `clips:${athleteId}`;
 const posterKey = (id: string) => `clip-poster:${id}`;
+const framesKey = (id: string) => `clip-frames:${id}`;
+export type StoredFrame = { t: number; img: string };
+export const getFrames = async (id: string) => (await db().get<StoredFrame[]>(framesKey(id))) ?? [];
 const MAX_CLIPS = 400;
 
 /** Vercel Blob when it's connected; otherwise a local folder (development only). */
@@ -33,7 +36,7 @@ export async function getClips(athleteId: string): Promise<Clip[]> {
   if (live.length !== list.length) {
     // expired in storage already (Blob TTL); drop the records
     await db().set(key(athleteId), live);
-    await Promise.all(list.filter((c) => !live.includes(c)).map((c) => db().del(posterKey(c.id))));
+    await Promise.all(list.filter((c) => !live.includes(c)).flatMap((c) => [db().del(posterKey(c.id)), db().del(framesKey(c.id))]));
   }
   return live;
 }
@@ -76,10 +79,11 @@ export async function saveClips(athleteId: string, list: Clip[]) {
   return next;
 }
 
-export async function addClip(c: Clip, poster: string | null) {
+export async function addClip(c: Clip, poster: string | null, frames: StoredFrame[] = []) {
   const list = await getClips(c.athleteId);
   await db().set(`clip-owner:${c.id}`, c.athleteId);
   if (poster) await db().set(posterKey(c.id), poster);
+  if (frames.length) await db().set(framesKey(c.id), frames);
   const saved = await saveClips(c.athleteId, [c, ...list]);
   return saved.find((x) => x.id === c.id)!;
 }
@@ -99,6 +103,7 @@ export async function removeClip(athleteId: string, id: string) {
   if (!c) return;
   await saveClips(athleteId, list.filter((x) => x.id !== id));
   await db().del(posterKey(id));
+  await db().del(framesKey(id));
   await db().del(`clip-owner:${id}`);
   if (blobMode()) await del(c.pathname).catch((e) => console.error("blob del", e));
   else await rm(localPath(c.pathname), { force: true });

@@ -30,13 +30,21 @@ export async function uploadVideo(file: File, onProgress: (pct: number) => void)
   });
 }
 
-function loadVideo(src: string): Promise<HTMLVideoElement> {
+function loadVideo(src: string, timeoutMs = 12000): Promise<HTMLVideoElement> {
   return new Promise((resolve, reject) => {
     const v = document.createElement("video");
-    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = src;
-    v.onloadeddata = () => resolve(v);
-    v.onerror = () => reject(new Error("Couldn't open that video."));
-    v.load();
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
+    // iPhone Safari won't load a video that isn't in the page: park it out of sight
+    v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none";
+    document.body.appendChild(v);
+    let settled = false;
+    const finish = (ok: boolean) => { if (settled) return; settled = true; clearTimeout(timer); if (ok) resolve(v); else { v.remove(); reject(new Error("Couldn't open that video.")); } };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    v.onloadeddata = () => finish(true);
+    v.onerror = () => finish(false);
+    v.src = src; v.load();
+    // nudges Safari to actually fetch the data
+    v.play().then(() => v.pause()).catch(() => {});
   });
 }
 const seek = (v: HTMLVideoElement, t: number) => new Promise<void>((res) => {
@@ -53,14 +61,19 @@ function frame(v: HTMLVideoElement, width: number, q: number) {
 }
 
 /** A small still for the clip list, and the clip's length. */
-export async function posterAndDuration(file: File): Promise<{ poster: string | null; duration: number | null }> {
+export async function posterAndDuration(file: File): Promise<{ poster: string | null; duration: number | null; frames: { t: number; img: string }[] }> {
   const url = URL.createObjectURL(file);
+  let v: HTMLVideoElement | null = null;
   try {
-    const v = await loadVideo(url);
+    v = await loadVideo(url);
     const duration = Number.isFinite(v.duration) ? Math.round(v.duration * 10) / 10 : null;
     await seek(v, Math.min(0.5, (v.duration || 1) / 2));
-    return { poster: frame(v, 360, 0.7), duration };
-  } catch { return { poster: null, duration: null }; } finally { URL.revokeObjectURL(url); }
+    const poster = frame(v, 360, 0.7);
+    // a few small stills across the clip, saved with it, so the coach and highlight maker never have to reload the video
+    const frames: { t: number; img: string }[] = [];
+    if (duration) for (const f of [0.12, 0.3, 0.5, 0.7, 0.88]) { const t = Math.round(duration * f * 100) / 100; await seek(v, t); frames.push({ t, img: frame(v, 320, 0.55) }); }
+    return { poster, duration, frames };
+  } catch { return { poster: null, duration: null, frames: [] }; } finally { v?.remove(); URL.revokeObjectURL(url); }
 }
 
 /** Frames for the coach: around her mark (contact/release) if set, else spread across the clip. */
@@ -71,7 +84,7 @@ export async function grabFrames(c: Clip, n = 8): Promise<string[]> {
     ? Array.from({ length: n }, (_, i) => c.mark! - 0.7 + (i * 1.1) / (n - 1))
     : Array.from({ length: n }, (_, i) => (d * (i + 0.5)) / n);
   const out: string[] = [];
-  for (const t of times.filter((t) => t >= 0 && t <= d)) { await seek(v, t); out.push(frame(v, 640, 0.75)); }
+  try { for (const t of times.filter((t) => t >= 0 && t <= d)) { await seek(v, t); out.push(frame(v, 640, 0.75)); } } finally { v.remove(); }
   return out;
 }
 
@@ -97,7 +110,7 @@ export async function framesAt(c: Clip, times: number[], width = 320): Promise<{
   const d = v.duration || c.duration || 2;
   const ts = times.filter((t) => t >= 0 && t <= d);
   const images: string[] = [];
-  for (const t of ts) { await seek(v, t); images.push(frame(v, width, 0.6)); }
+  try { for (const t of ts) { await seek(v, t); images.push(frame(v, width, 0.6)); } } finally { v.remove(); }
   return { t: ts, images };
 }
 

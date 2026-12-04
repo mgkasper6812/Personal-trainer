@@ -33,6 +33,7 @@ export type Clip = {
   value: number | null; // mph or seconds
   mark: number | null; // seconds — the moment that matters (contact, release); lines up compares and the coach's frames
   note: string;
+  frames?: number; // small stills saved at upload (used instead of reloading the video)
   detail?: string | null; // what the set was, e.g. "135 lb × 5" (workout clips)
   starred: boolean;
   highlight: boolean; // shows on her recruiting share page

@@ -87,6 +87,8 @@ export default function ReelMaker({ athleteId, preselect = [] }: { athleteId?: s
       for (const c of chosen) {
         const d = c.duration ?? 4;
         const ts = c.mark != null ? [c.mark - 1, c.mark, c.mark + 0.8] : [d * 0.2, d * 0.5, d * 0.8];
+        if (c.frames) continue; // stills saved at upload — no need to reload the video
+        setBusy(`Looking at clip ${chosen.indexOf(c) + 1} of ${chosen.length}…`);
         try { frames[c.id] = await framesAt(c, ts); } catch { /* the coach can still go by the tags */ }
       }
       const profile = [text!.name, classLine(athlete!), teamsLine(athlete!)].filter(Boolean).join(", ");
