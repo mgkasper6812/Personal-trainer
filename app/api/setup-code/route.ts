@@ -1,3 +1,4 @@
+import { getSpencer, saveSpencer } from "@/lib/spencer-data";
 import { requireUser } from "@/lib/auth";
 import { generateProgram } from "@/lib/coach";
 import { getHealthBio, getProfile, getProgram, listWorkouts, saveProfile, saveProgram } from "@/lib/data";
@@ -33,6 +34,7 @@ export const POST = handle(async (req) => {
     ...(profile.kind === "athlete" ? athleteLines(profile) : [`${profile.goals.join(", ")} · ${profile.daysPerWeek} days/week`]),
     ...(goals.length ? [`Goals: ${goals.map(([k, v]) => `${METRIC_BY_KEY.get(k)!.short} ${v}`).join(", ")}`] : []),
     ...(p.tests ?? []).filter((t) => isDate(t.date)).map((t) => `Logs ${t.name} (${t.date}): ${Object.entries(t.values).map(([k, v]) => `${METRIC_BY_KEY.get(k as MetricKey)?.short ?? k} ${v}`).join(", ")}`),
+    ...(p.spencerPlan ? [`Lines up Spencer's plan: ${[...Object.entries(p.spencerPlan.covered ?? {}).map(([k, c]) => `${k.toUpperCase()} ${c.how === "gym" ? `done with Spencer ${c.date}` : "skipped"}`), ...Object.entries(p.spencerPlan.moves ?? {}).map(([k, d]) => `${k.toUpperCase()} on ${d}`)].join(", ")}, then in order`] : []),
     ...(p.clearRoutines ? ["Removes the app's placeholder routines and the old weekday copies of the trainer's sheet (logged workouts stay)"] : []),
     ...(p.usualWeek ? [`Sets the usual week's ${[...new Set(p.usualWeek.flat().map((x) => x.kind))].join(" & ")} times (keeps anything else already there)`] : []),
     ...(p.buildProgram || !(await getProgram(target.id)) ? [target.role === "athlete" ? "Builds her training program (keeps the trainer's routines)" : "Builds the training program"] : []),
@@ -48,6 +50,15 @@ export const POST = handle(async (req) => {
     const kinds = new Set(incoming.flat().map((x) => x.kind));
     const usual = incoming.map((d, i) => [...(sched.usual[i] ?? []).filter((x) => !kinds.has(x.kind)), ...d].sort((a, c) => a.start.localeCompare(c.start)));
     await saveSchedule(target.id, { ...sched, usual });
+  }
+  if (p.spencerPlan) {
+    const rec = await getSpencer(target.id);
+    if (rec) {
+      const sp = p.spencerPlan, K = /^w\dd\d$/, D = /^\d{4}-\d{2}-\d{2}$/;
+      const covered = Object.fromEntries(Object.entries(sp.covered ?? {}).filter(([k, c]) => K.test(k) && (c.how === "gym" || c.how === "skip") && (c.date == null || D.test(c.date))));
+      const moves = Object.fromEntries(Object.entries(sp.moves ?? {}).filter(([k, d]) => K.test(k) && D.test(d)));
+      await saveSpencer(target.id, { ...rec, covered: { ...(rec.covered ?? {}), ...covered }, moves, order: (sp.order ?? []).filter((k) => K.test(k)), ...(sp.startDate && D.test(sp.startDate) ? { startDate: sp.startDate } : {}) });
+    }
   }
   if (p.clearRoutines) {
     const rec = await getProgram(target.id);

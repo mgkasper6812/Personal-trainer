@@ -134,7 +134,7 @@ function WhereSheIs({ d, busy, act }: { d: Data; busy: string; act: (a: string, 
   const prev = i > 0 ? list[i - 1] : null;
   const [gym, setGym] = useState(true);
   const [gymDate, setGymDate] = useState(yesterday);
-  const skipped = list.slice(0, Math.max(0, i)).filter((x) => x.how !== "app" && !(gym && prev && key(x) === key(prev)));
+  const after = list.slice(0, Math.max(0, i)).filter((x) => !x.done && !(gym && prev && key(x) === key(prev)));
   if (!open) return <button className="link small" style={{ margin: "0 0 12px" }} onClick={() => setOpen(true)}>Plan out of step with the gym? Set where she is ›</button>;
   return (
     <section className="card">
@@ -149,7 +149,7 @@ function WhereSheIs({ d, busy, act }: { d: Data; busy: string; act: (a: string, 
           {gym && <input type="date" value={gymDate} onChange={(e) => setGymDate(e.target.value)} style={{ width: "auto" }} />}
         </label>
       )}
-      {skipped.length > 0 && <p className="small muted">Marked skipped: {skipped.map((x) => `Wk ${x.week} Day ${x.day}`).join(", ")}.</p>}
+      {after.length > 0 && <p className="small muted">Then {after.map((x) => `Wk ${x.week} Day ${x.day}`).join(", ")}, then the rest in order. Hold a day on Train to move it.</p>}
       <div className="row" style={{ gap: 12, marginTop: 8 }}>
         <button className="primary" disabled={!!busy || !date} onClick={async () => { await act("resume", { next, date, ...(gym && prev ? { gymKey: key(prev), gymDate } : {}) }, "Saving…"); setOpen(false); }}>{busy === "Saving…" ? "Saving…" : "Save"}</button>
         <button className="link" onClick={() => setOpen(false)}>Cancel</button>

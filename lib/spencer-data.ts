@@ -27,6 +27,7 @@ export type SpencerRecord = {
   done: Record<string, string>; // "w1d1" → workout id
   moves?: Record<string, string>; // "w1d2" → date she/Dad moved it to
   startDate?: string | null; // first day of home sessions (defaults to "Date Start" on his sheet)
+  order?: string[]; // custom session order when real life went out of sequence (e.g. ["w1d4","w1d1","w1d2"]); the rest follow in order
   covered?: Record<string, Covered>; // sessions done with Spencer at the gym, or skipped, so the plan picks up from the right day
   next: SheetBlock | null; // a newer tab (Block 2) waiting for Week 3 to finish
   loads: Loads;
@@ -175,8 +176,20 @@ export type Covered = { date: string | null; how: "gym" | "skip" };
 /** Done = logged in the app, or done with Spencer at the gym. Skipped ones don't count but aren't "next" either. */
 export const isDone = (rec: SpencerRecord, k: string) => !!rec.done[k] || rec.covered?.[k]?.how === "gym";
 const isPast = (rec: SpencerRecord, k: string) => !!rec.done[k] || !!rec.covered?.[k];
+/** Sessions in the order she'll do them: Dad's custom order first (where it applies), then the sheet's order. */
+export function ordered<T extends { week: number; day: number }>(rec: SpencerRecord, list: T[]): T[] {
+  const o = rec.order ?? [];
+  const rank = (x: T) => { const i = o.indexOf(dayKey(x.week, x.day)); return i < 0 ? Infinity : i; };
+  const firstCustom = list.findIndex((x) => rank(x) < Infinity);
+  if (firstCustom < 0) return list;
+  const custom = list.filter((x) => rank(x) < Infinity).sort((a, b) => rank(a) - rank(b));
+  const rest = list.filter((x) => rank(x) === Infinity);
+  // custom ones slot in where the first of them sat in the sheet's order
+  const before = rest.filter((x) => list.indexOf(x) < firstCustom);
+  return [...before, ...custom, ...rest.filter((x) => !before.includes(x))];
+}
 export function progress(rec: SpencerRecord) {
-  const list = sessions(rec.block);
+  const list = ordered(rec, sessions(rec.block));
   const k = (s: { week: number; day: number }) => dayKey(s.week, s.day);
   const next = list.find((s) => !isPast(rec, k(s))) ?? null;
   return {
@@ -186,18 +199,18 @@ export function progress(rec: SpencerRecord) {
 }
 
 /**
- * Pick up the plan at `nextKey` on `date`: everything before it that isn't logged is marked skipped,
- * except `gym` (done with Spencer at the gym on a date). Later sessions follow in order.
+ * Pick up the plan at `nextKey` on `date`. `gym` = a day done with Spencer at the gym.
+ * Earlier days she hasn't done yet come right after `nextKey`; everything else follows in order.
  */
 export function resumeAt(rec: SpencerRecord, nextKey: string, date: string, gym: { key: string; date: string } | null): SpencerRecord {
   const keys = sessions(rec.block).map((s) => dayKey(s.week, s.day));
   const at = keys.indexOf(nextKey);
   if (at < 0) throw new Error("Not a session in this block");
-  const covered: Record<string, Covered> = {};
-  keys.slice(0, at).forEach((k) => { if (!rec.done[k]) covered[k] = { date: null, how: "skip" }; });
-  if (gym && keys.indexOf(gym.key) < at && !rec.done[gym.key]) covered[gym.key] = { date: gym.date, how: "gym" };
+  const covered: Record<string, Covered> = { ...(rec.covered ?? {}) };
+  if (gym && keys.includes(gym.key) && !rec.done[gym.key]) covered[gym.key] = { date: gym.date, how: "gym" };
+  const earlier = keys.slice(0, at).filter((k) => !rec.done[k] && !covered[k]);
   const begin = startOf(rec);
-  return { ...rec, covered, moves: { [nextKey]: date }, startDate: begin && begin <= date ? begin : date };
+  return { ...rec, covered, order: [nextKey, ...earlier], moves: { [nextKey]: date }, startDate: begin && begin <= date ? begin : date };
 }
 export const routineKeyFor = (rec: SpencerRecord, week: number, day: number) => `sp:${rec.blockId}:${dayKey(week, day)}`;
 export function parseRoutineKey(k: string | null | undefined) {
@@ -526,7 +539,7 @@ function dayScore(d: DayInfo, next: DayInfo | undefined, lower: boolean) {
  * (lower-body days never back to back). Later weeks continue the sequence as if the earlier weeks go to plan.
  */
 export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: string, today: string, dayInfo: (d: string) => DayInfo): Promise<WeekSlot[]> {
-  const list = sessions(rec.block).map((x) => ({ ...x, key: dayKey(x.week, x.day), lower: isLower(x.title) }));
+  const list = ordered(rec, sessions(rec.block)).map((x) => ({ ...x, key: dayKey(x.week, x.day), lower: isLower(x.title) }));
   const doneDates: Record<string, string> = {};
   for (const [k, id] of Object.entries(rec.done)) { const w = await getWorkout(athleteId, id); if (w) doneDates[k] = w.date; }
   for (const [k, c] of Object.entries(rec.covered ?? {})) if (c.how === "gym" && c.date && !doneDates[k]) doneDates[k] = c.date;

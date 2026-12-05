@@ -27,6 +27,7 @@ export type SetupPayload = {
   usualWeek?: Block[][]; // Sun..Sat
   tests?: { date: string; name: string; values: Partial<Record<MetricKey, number>>; note?: string }[]; // past test results, logged on their date
   buildProgram?: boolean;
+  spencerPlan?: { order?: string[]; moves?: Record<string, string>; covered?: Record<string, { date: string | null; how: "gym" | "skip" }>; startDate?: string }; // line Spencer's block up with real life
   clearRoutines?: boolean; // remove the app-made routines (and old weekday trainer copies); her logged workouts stay
 };
 

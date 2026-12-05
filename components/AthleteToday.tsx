@@ -50,7 +50,7 @@ export default function AthleteToday() {
   return (
     <main className="at">
       <header className="home-head">
-        <div style={{ flex: 1, minWidth: 0 }}><div className="eyebrow">{dateLabel}</div><h1 style={{ margin: "2px 0 0" }}>{greeting()}, {d.athlete.name}</h1></div>
+        <div style={{ flex: 1, minWidth: 0 }}><div className="eyebrow" suppressHydrationWarning>{dateLabel}</div><h1 style={{ margin: "2px 0 0" }} suppressHydrationWarning>{greeting()}, {d.athlete.name}</h1></div>
         <button className={`ready-chip ${r.status ?? "none"}`} onClick={() => setCheckin(true)}>{r.checkedIn ? <>● {READY[r.status!]}</> : <>○ Check in</>}</button>
         <Link href="/me" className="me-btn" aria-label="Me: settings">{d.athlete.name.slice(0, 1).toUpperCase()}</Link>
       </header>
