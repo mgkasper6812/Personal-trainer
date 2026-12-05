@@ -11,7 +11,7 @@ export type Target = { repsMin: number | null; repsMax: number | null; seconds: 
 export type ActiveExercise = LoggedExercise & { target?: Target; hint?: string; fromShot?: "filled" | "added";
   // from Spencer's sheet
   section?: string; // "Block 1"…
-  plan?: { text: string; sets: string[]; rir: string | null; load: string | null; note: string; week: number };
+  plan?: { text: string; sets: string[]; rir: string | null; load: string | null; note: string; week: number; scale?: import("./spencer").Scale | null };
 };
 export type ActiveWorkout = {
   id: string;
@@ -184,7 +184,7 @@ export async function startPlanWorkout(plan: import("./spencer-data").SessionPla
       exerciseId: p.exerciseId, notes: "", restSec: p.section === "warmup" ? 0 : p.section === "block1" ? 150 : p.section === "plyo" ? 60 : 90, superset: null,
       sets, blockKey: p.key, rir: null, section: LABEL[p.section] ?? p.section,
       target: { repsMin: first?.lo ?? null, repsMax: first?.hi ?? null, seconds: null, minutes: null, count: null, notes: p.note || null },
-      plan: { text: p.text, sets: p.sets.map((x) => x.reps), rir: p.rir, load: p.load.label, note: p.note, week: plan.week },
+      plan: { text: p.text, sets: p.sets.map((x) => x.reps), rir: p.rir, load: p.load.label, note: p.note, week: plan.week, scale: p.rir ? plan.scale : null },
     };
   });
   saveActive({ id: crypto.randomUUID(), date, name: `${plan.name} — ${plan.title}`, routineKey: plan.routineKey, startedAt: "", exercises, restEndsAt: null, restTotal: 0, notes: "" });

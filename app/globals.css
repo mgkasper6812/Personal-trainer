@@ -522,8 +522,8 @@ label.file-btn { flex-direction: row; color: var(--text); font-size: 15px; }
 
 /* ================= Her side: Light & Bright ================= */
 [data-side="athlete"] {
-  --bg: #F6F4FB; --card: #FFFFFF; --card2: #F0ECFA; --text: #17132B; --muted: #625C78; --line: #E6E1F2; --track: #E6E1F2;
-  --accent: #6D4AE0; --accent-ink: #FFFFFF; --accent2: #4F6BED; --soft: #EEE8FD; --nav: rgba(255,255,255,.9); --input: #F8F6FD;
+  --bg: #FFFFFF; --card: #F4F1FC; --card2: #EAE5FA; --text: #17132B; --muted: #625C78; --line: #E2DCF2; --track: #E2DCF2;
+  --accent: #6D4AE0; --accent-ink: #FFFFFF; --accent2: #4F6BED; --soft: #EAE3FD; --nav: rgba(255,255,255,.94); --input: #FFFFFF;
   --grad: linear-gradient(135deg, #9F86F5 0%, #6D4AE0 100%);
   --green: #12A150; --yellow: #C27803; --red: #DC2626; --warn-bg: #FFF4E5; --warn: #B45309;
   --glow: rgba(109, 74, 224, 0.26); --radius: 22px;
@@ -531,12 +531,12 @@ label.file-btn { flex-direction: row; color: var(--text); font-size: 15px; }
   color-scheme: light;
   background: var(--bg); color: var(--text);
 }
-[data-side="athlete"] body { background: linear-gradient(180deg, #ECE5FF 0px, #F3F0FC 260px, var(--bg) 520px) no-repeat, var(--bg); color: var(--text); }
+[data-side="athlete"] body { background: var(--bg); color: var(--text); }
 [data-side="athlete"] button.primary, [data-side="athlete"] a.button.primary, [data-side="athlete"] .chip.on,
 [data-side="athlete"] nav.tabbar .fab, [data-side="athlete"] .active-bar { background: var(--grad); }
 [data-side="athlete"] .hero { background: linear-gradient(160deg, #F1ECFF 0%, #F7F5FD 100%); }
 [data-side="athlete"] .card, [data-side="athlete"] .hero, [data-side="athlete"] .today-list, [data-side="athlete"] .wday,
-[data-side="athlete"] .practice-card { box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 4px 14px rgba(16,24,40,.05); border-color: transparent; }
+[data-side="athlete"] .practice-card { box-shadow: none; border-color: transparent; }
 [data-side="athlete"] .sheet-backdrop { background: rgba(17,24,39,.35); }
 [data-side="athlete"] .tabbar { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top-color: var(--line); }
 [data-side="athlete"] .heat i.half, [data-side="athlete"] i.key.half { background: #CDBEF7; }
@@ -850,3 +850,36 @@ label.reel-range { flex-direction: row; align-items: center; }
 .act-t { flex: 1; min-width: 0; display: flex; flex-direction: column; color: inherit; text-decoration: none; font-size: 14px; }
 .act-t small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .act-more { min-height: 0; width: 34px; height: 34px; border-radius: 10px; border: 0; background: none; font-size: 18px; color: var(--muted); }
+.scale-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin-top: 6px; }
+
+/* Her side: the redesign look — white page, soft lavender cards, labels inside cards, inline + */
+[data-side="athlete"] main { padding-top: calc(env(safe-area-inset-top) + 14px); }
+[data-side="athlete"] .card, [data-side="athlete"] .ag-day, [data-side="athlete"] .num-tile, [data-side="athlete"] .badge-row, [data-side="athlete"] .coach-bar { background: var(--card); border: 0; box-shadow: none; border-radius: 16px; }
+[data-side="athlete"] .card { padding: 12px 14px; margin-bottom: 10px; }
+[data-side="athlete"] .card-label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+[data-side="athlete"] .seg-tabs { background: var(--card); }
+[data-side="athlete"] .seg-tabs button.on { background: #fff; }
+[data-side="athlete"] .chip { background: var(--soft); color: var(--accent); border-color: transparent; font-weight: 600; }
+[data-side="athlete"] .chip.on { color: #fff; }
+[data-side="athlete"] .at-hero { border-radius: 20px; box-shadow: none; padding: 16px; }
+[data-side="athlete"] .home-head { align-items: center; }
+[data-side="athlete"] .home-head .ready-chip { margin: 0; }
+[data-side="athlete"] .ready-chip { background: var(--soft); border-color: transparent; color: var(--accent); }
+[data-side="athlete"] .ready-chip.yellow { background: #FFF1DC; color: #B45309; }
+[data-side="athlete"] .ready-chip.red { background: #FDE8E8; color: #B91C1C; }
+[data-side="athlete"] .wk7 i { width: 22px; height: 22px; border-width: 2px; display: grid; place-items: center; font-style: normal; font-size: 11px; }
+[data-side="athlete"] .wk7 i.f::after { content: "✓"; font-weight: 700; }
+[data-side="athlete"] .wk7 i.f { background: currentColor; }
+[data-side="athlete"] .wk7 i.f::after { color: #fff; }
+[data-side="athlete"] .wk7 i.none { width: 22px; height: 22px; border: 2px solid var(--line); background: none; }
+[data-side="athlete"] .wk7 .dots { gap: 2px; }
+[data-side="athlete"] .wk7 .dots i + i { margin-left: -10px; box-shadow: 0 0 0 2px var(--card); }
+[data-side="athlete"] .wk7 > div.on, [data-side="athlete"] .wk7 > button.on { background: none; color: var(--text); }
+[data-side="athlete"] .wk7 > div.on .dots i:first-child, [data-side="athlete"] .wk7 > button.on .dots i:first-child { outline: 2px solid var(--text); outline-offset: 1px; }
+[data-side="athlete"] .at-list { padding: 10px 14px 4px; }
+[data-side="athlete"] .at-row { padding: 8px 0; }
+[data-side="athlete"] nav.tabbar { background: rgba(255,255,255,.96); }
+[data-side="athlete"] nav.tabbar .fab { width: 42px; height: 42px; margin-top: 0; box-shadow: 0 4px 12px rgba(109,74,224,.3); }
+[data-side="athlete"] nav.tabbar .fab svg { width: 22px; height: 22px; }
+[data-side="athlete"] input, [data-side="athlete"] textarea, [data-side="athlete"] select { background: #fff; }
+[data-side="athlete"] .home-head h1 { font-size: clamp(24px, 7vw, 30px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

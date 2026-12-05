@@ -186,7 +186,7 @@ export type PlanExercise = {
   key: string; exerciseId: string; name: string; section: Section; note: string;
   text: string; sets: PlanSet[]; rir: string | null; pct: number | null; load: { lb: number | null; label: string | null };
 };
-export type SessionPlan = { routineKey: string; name: string; week: number; day: number; title: string; targets: string[]; exercises: PlanExercise[]; done: boolean };
+export type SessionPlan = { routineKey: string; name: string; week: number; day: number; title: string; targets: string[]; exercises: PlanExercise[]; done: boolean; scale: import("./spencer").Scale | null };
 
 /** Her estimated max for a speed lift when none is entered (from her heaviest logged set). */
 async function estimatedMax(athleteId: string, rec: SpencerRecord, which: "benchMax" | "squatMax") {
@@ -218,7 +218,7 @@ export async function sessionPlan(athleteId: string, rec: SpencerRecord, week: n
   }).filter((e) => e.exerciseId && (e.sets.length || e.section === "warmup"));
   return {
     routineKey: routineKeyFor(rec, week, dayN), name: `Spencer · Week ${week} · Day ${dayN}`, week, day: dayN, title: day.title,
-    targets: day.targets, exercises, done: !!rec.done[dayKey(week, dayN)],
+    targets: day.targets, exercises, done: !!rec.done[dayKey(week, dayN)], scale: day.scale ?? null,
   };
 }
 

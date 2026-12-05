@@ -24,7 +24,8 @@ export type BlockEx = {
   notesCell: string | null;
   weeks: WeekPlan[]; // index 0 = week 1
 };
-export type BlockDay = { n: number; title: string; dateCell: string | null; reflectionCell: string | null; targets: string[]; exercises: BlockEx[] };
+export type Scale = { kind: "RIR" | "RPE"; rows: { label: string; value: string }[] };
+export type BlockDay = { n: number; title: string; dateCell: string | null; reflectionCell: string | null; targets: string[]; exercises: BlockEx[]; scale?: Scale | null };
 export type SheetBlock = { tab: string; gid: number | null; title: string; start: string | null; weeks: number; days: BlockDay[]; unclear: string[]; sig: string };
 
 // ---------- A1 helpers
@@ -235,9 +236,24 @@ export function parseBlock(g: Grid): SheetBlock | null {
         }
       }
     }
+    // the RIR / RPE scale legend under the day (what "RIR 0-1" feels like)
+    const rScale = find(/^(RIR|RPE)\s*SCALE$/i, rRefl > 0 ? rRefl : d.r);
+    if (rScale >= 0) {
+      const rows: { label: string; value: string }[] = [];
+      const left: { label: string; value: string }[] = [], right: { label: string; value: string }[] = [];
+      for (let r = rScale; r < Math.min(V.length, rScale + 6); r++) {
+        const cells: string[] = [];
+        for (let c = c0 + 1; c <= cEnd; c++) { const t = own(r, c); if (t) cells.push(t); }
+        if (!cells.length) continue;
+        if (cells[0] && cells[1]) left.push({ label: tidyName(cells[0]), value: cells[1].replace(/\s+/g, "") });
+        if (cells[2] && cells[3]) right.push({ label: tidyName(cells[2]), value: cells[3].replace(/\s+/g, "") });
+      }
+      rows.push(...left, ...right);
+      if (rows.length) day.scale = { kind: /RPE/i.test(own(rScale, c0)) ? "RPE" : "RIR", rows };
+    }
     out.push(day);
   }
-  const sig = JSON.stringify(out.map((d) => [d.n, d.title, d.exercises.map((e) => [e.key, e.note, e.weeks.map((w) => [w.text, w.sets.map((s) => s.reps), w.rir, w.pct, w.bwPct])])]));
+  const sig = JSON.stringify(out.map((d) => [d.n, d.title, d.scale?.rows ?? null, d.exercises.map((e) => [e.key, e.note, e.weeks.map((w) => [w.text, w.sets.map((s) => s.reps), w.rir, w.pct, w.bwPct])])]));
   return { tab: g.name, gid: g.gid, title, start, weeks: 3, days: out, unclear: groupUnclear([...new Set(unclear)]), sig: hash(sig) };
 }
 
@@ -326,4 +342,17 @@ function groupUnclear(list: string[]) {
   }
   return order.map((k) => { const [comma, rest] = [k.slice(0, k.indexOf("|")), k.slice(k.indexOf("|") + 1)]; const ds = groups.get(k)!;
     return ds.length ? `${ds.length > 1 ? `Days ${ds.join(", ")}` : `Day ${ds[0]}`}${comma} ${rest}` : rest; });
+}
+
+/** The scale row for a reps-in-reserve value (or the RPE equivalent, 10 − RIR, on RPE-scale days). */
+export function scaleLabel(scale: Scale | null | undefined, rir: number): string | null {
+  if (!scale) return null;
+  const v = scale.kind === "RPE" ? 10 - rir : rir;
+  const hits = scale.rows.filter((r) => {
+    const m = r.value.match(/^([\d.]+)(?:-([\d.]+))?(\+)?$/);
+    if (!m) return false;
+    const lo = Number(m[1]), hi = m[3] ? Infinity : Number(m[2] ?? m[1]);
+    return v >= lo && v <= hi;
+  });
+  return hits.length ? `${hits.map((h) => h.label).join(" / ")}${scale.kind === "RPE" ? ` (RPE ${v})` : ""}` : null;
 }

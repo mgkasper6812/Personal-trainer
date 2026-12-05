@@ -19,6 +19,7 @@ import { NumberInput } from "./ui";
 import RadarImport from "./RadarImport";
 import RecordButton from "./ClipRecorder";
 import QuickCheckIn from "./QuickCheckIn";
+import { scaleLabel } from "@/lib/spencer";
 import { applyReadings, RADAR_LABEL, radarFor, radarNote } from "@/lib/radar";
 
 const NEXT_TYPE: Record<SetType, SetType> = { normal: "warmup", warmup: "drop", drop: "failure", failure: "normal" };
@@ -348,6 +349,7 @@ function ExerciseCard(props: {
       {ex.plan?.rir && (
         <div className="rir-pick"><span>Reps left in the tank on your last set:</span>
           {[0, 1, 2, 3, 4].map((v) => <button key={v} className={`chip ${ex.rir === v ? "on" : ""}`} onClick={() => props.onRir(ex.rir === v ? null : v)}>{v === 4 ? "4+" : v}</button>)}
+          {ex.rir != null && scaleLabel(ex.plan.scale, ex.rir) && <span className="small" style={{ width: "100%" }}>= <b>{scaleLabel(ex.plan.scale, ex.rir)}</b> on Spencer&rsquo;s scale</span>}
         </div>
       )}
       {ex.hint && <p className="small hint">{ex.hint}</p>}

@@ -128,6 +128,12 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
               ))}
             </div>
           ))}
+          {p.spPlan.scale && (
+            <details className="small" style={{ marginTop: 10 }}>
+              <summary><b>Spencer&rsquo;s {p.spPlan.scale.kind} scale</b></summary>
+              <div className="scale-grid">{p.spPlan.scale.rows.map((r) => <span key={r.label}><b>{r.value}</b> {r.label}</span>)}</div>
+            </details>
+          )}
           <Link href={`/spencer${q}`} className="small" style={{ display: "block", marginTop: 8 }}>Whole block ›</Link>
         </section>
       )}

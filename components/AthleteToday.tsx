@@ -51,11 +51,9 @@ export default function AthleteToday() {
     <main className="at">
       <header className="home-head">
         <div style={{ flex: 1, minWidth: 0 }}><div className="eyebrow">{dateLabel}</div><h1 style={{ margin: "2px 0 0" }}>{greeting()}, {d.athlete.name}</h1></div>
+        <button className={`ready-chip ${r.status ?? "none"}`} onClick={() => setCheckin(true)}>{r.checkedIn ? <>● {READY[r.status!]}</> : <>○ Check in</>}</button>
         <Link href="/me" className="me-btn" aria-label="Me: settings">{d.athlete.name.slice(0, 1).toUpperCase()}</Link>
       </header>
-      <button className={`ready-chip ${r.status ?? "none"}`} onClick={() => setCheckin(true)}>
-        {r.checkedIn ? <>● {READY[r.status!]}</> : <>○ Check in · 30 sec</>}
-      </button>
 
       {/* the next thing */}
       <section className="at-hero">
@@ -81,7 +79,7 @@ export default function AthleteToday() {
 
       {/* the week */}
       <Link href="/week" className="card at-week">
-        <div className="row between"><b className="small">This week</b><span className="small muted">{d.weekDone} of {d.weekTotal} done{d.spencer ? ` · Spencer ${d.spencer.done}/${d.spencer.total}` : ""}</span></div>
+        <div className="card-label"><span>This week</span><span>{d.weekDone} of {d.weekTotal} done{d.spencer ? ` · Spencer ${d.spencer.done}/${d.spencer.total}` : ""}</span></div>
         <div className="wk7">
           {d.week.map((x) => {
             const dow = new Date(`${x.date}T12:00:00`).getDay();
@@ -97,8 +95,8 @@ export default function AthleteToday() {
 
       {/* coming up */}
       {d.upcoming.length > 0 && (<>
-        <div className="section-label">Coming up</div>
         <section className="card at-list">
+          <div className="card-label"><span>Coming up</span></div>
           {d.upcoming.map((x) => {
             const inner = (<><span className="at-when">{dayLabel(x.date, today)}{x.start ? <><br />{fmtT(x.start)}</> : null}</span><span className={`at-bar t-${x.type}`} /><span className="at-t"><b>{x.title}</b>{x.sub && <small>{x.sub}</small>}</span>{x.href && <IconChevron size={16} />}</>);
             return x.href ? <Link key={x.key} href={x.href} className="at-row">{inner}</Link> : <div key={x.key} className="at-row">{inner}</div>;
@@ -108,8 +106,8 @@ export default function AthleteToday() {
 
       {/* latest */}
       {d.latest.length > 0 && (<>
-        <div className="section-label">Latest</div>
         <section className="card at-list">
+          <div className="card-label"><span>Latest</span></div>
           {d.latest.map((x, i) => {
             const inner = (<><span className={`at-tag ${x.kind}`}>{x.kind === "best" ? "★" : x.kind === "spencer" ? "S" : x.kind === "dad" ? "D" : "✓"}</span><span className="at-t"><span>{x.text}</span><small>{dayLabel(x.date, today)}</small></span></>);
             return x.href ? <Link key={i} href={x.href} className="at-row">{inner}</Link> : <div key={i} className="at-row">{inner}</div>;
