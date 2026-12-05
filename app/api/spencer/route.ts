@@ -5,8 +5,7 @@ import { bad, body, handle, ok } from "@/lib/http";
 import { practicePair } from "@/lib/practice-data";
 import { youtubeId } from "@/lib/spencer-demos";
 import {
-  appsScript, connectScript, refreshOne, startOf, getSpencer, importSheet, progress, saveSpencer, sessionPlan, summaryFor, syncSheet, type SpencerRecord,
-} from "@/lib/spencer-data";
+  appsScript, connectScript, refreshOne, startOf, getSpencer, importSheet, progress, saveSpencer, sessionPlan, summaryFor, syncSheet, type SpencerRecord, resumeAt } from "@/lib/spencer-data";
 
 export const maxDuration = 120;
 
@@ -97,12 +96,22 @@ export const POST = handle(async (req) => {
     await saveSpencer(athlete.id, { ...rec, startDate: d, moves: {} });
     return ok(await view(await getSpencer(athlete.id), athlete.id, true));
   }
+  if (b.action === "resume") {
+    // Dad: "she did Day 3 with Spencer yesterday, Day 4 is today" — pick the plan up from there
+    const k = String(b.next ?? ""), date = String(b.date ?? "");
+    if (!/^w\dd\d$/.test(k) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad("Pick the next session and a date");
+    const gk = String(b.gymKey ?? ""), gd = String(b.gymDate ?? "");
+    const gym = /^w\dd\d$/.test(gk) && /^\d{4}-\d{2}-\d{2}$/.test(gd) ? { key: gk, date: gd } : null;
+    try { await saveSpencer(athlete.id, resumeAt(rec, k, date, gym)); } catch (e) { return bad((e as Error).message); }
+    return ok(await view(await getSpencer(athlete.id), athlete.id, true));
+  }
   if (b.action === "undo") {
     // un-mark a session (e.g. logged by mistake) so it comes up again
     const k = String(b.day ?? "");
     if (!/^w\dd\d$/.test(k)) return bad("Bad day");
     const done = { ...rec.done }; delete done[k];
-    await saveSpencer(athlete.id, { ...rec, done });
+    const covered = { ...(rec.covered ?? {}) }; delete covered[k];
+    await saveSpencer(athlete.id, { ...rec, done, covered });
     return ok(await view(await getSpencer(athlete.id), athlete.id, true));
   }
   if (b.action === "video" || b.action === "confirm") {

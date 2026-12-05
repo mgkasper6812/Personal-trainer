@@ -11,7 +11,7 @@ type Data = {
   connected: boolean;
   sheetUrl?: string; scriptConnected?: boolean; title?: string; tab?: string; start?: string | null; startDate?: string | null; weeks?: number;
   days?: { n: number; title: string }[];
-  progress?: { total: number; done: number; next: { week: number; day: number } | null; list: { week: number; day: number; title: string; done: boolean }[] };
+  progress?: { total: number; done: number; next: { week: number; day: number } | null; list: { week: number; day: number; title: string; done: boolean; how?: "app" | "gym" | "skip" | null }[] };
   plan?: SessionPlan | null;
   sync?: SyncStatus | null; pending?: boolean;
   changes?: { at: string; items: string[] }[];
@@ -61,12 +61,15 @@ export default function SpencerPage({ athleteId, parent, self }: { athleteId?: s
                 const s = d.progress!.list.find((y) => y.week === wi + 1 && y.day === x.n);
                 const isNext = d.progress!.next?.week === wi + 1 && d.progress!.next?.day === x.n;
                 const k = `w${wi + 1}d${x.n}`;
-                return <button key={k} className={`cell ${s?.done ? "done" : ""} ${isNext ? "next" : ""}`} onClick={() => setPick(k)} aria-label={`Week ${wi + 1} day ${x.n}${s?.done ? ", done" : isNext ? ", next" : ""}`}>{s?.done ? "✓" : isNext ? "Next" : "·"}</button>;
+                return <button key={k} className={`cell ${s?.done ? "done" : ""} ${isNext ? "next" : ""}`} onClick={() => setPick(k)} aria-label={`Week ${wi + 1} day ${x.n}${s?.done ? ", done" : isNext ? ", next" : ""}`}>{s?.how === "gym" ? "S✓" : s?.done ? "✓" : s?.how === "skip" ? "–" : isNext ? "Next" : "·"}</button>;
               })}
             </Fragment>))}
           </div>
           <p className="small muted" style={{ margin: "10px 0 0" }}>{d.days!.map((x) => `Day ${x.n}: ${x.title}`).join(" · ")}</p>
+          {d.progress.list.some((x) => x.how === "gym" || x.how === "skip") && <p className="small muted" style={{ margin: "4px 0 0" }}>S✓ = done with Spencer at the gym · – = skipped</p>}
         </section>
+
+        {parent && <WhereSheIs d={d} busy={busy} act={act} />}
 
         {d.plan && <PlanView plan={d.plan} self={self} isNext={d.progress.next?.week === d.plan.week && d.progress.next?.day === d.plan.day}
           onInfo={setInfo} onUndo={parent && d.plan.done ? () => act("undo", { day: `w${d.plan!.week}d${d.plan!.day}` }) : undefined} />}
@@ -113,6 +116,44 @@ function PlanView({ plan, self, isNext, onInfo, onUndo }: { plan: SessionPlan; s
       <p className="small muted" style={{ margin: "4px 0 10px" }}>Tap any exercise for a demo and cues.</p>
       {self && !plan.done && <button className={`wide ${isNext ? "primary" : ""}`} onClick={() => startPlanWorkout(plan, localDate())}>{isNext ? `Start Day ${plan.day}` : `Do this one instead (Week ${plan.week} Day ${plan.day})`}</button>}
       {onUndo && <button className="link small" onClick={() => confirm("Mark this session not done? It'll come up again.") && onUndo()}>Mark not done</button>}
+    </section>
+  );
+}
+
+/** Dad: line the plan up with real life ("Day 3 with Spencer yesterday, Day 4 today"). */
+function WhereSheIs({ d, busy, act }: { d: Data; busy: string; act: (a: string, x?: Record<string, unknown>, l?: string) => void }) {
+  const list = d.progress!.list;
+  const key = (x: { week: number; day: number }) => `w${x.week}d${x.day}`;
+  const name = (x: { week: number; day: number; title: string }) => `Wk ${x.week} Day ${x.day}: ${x.title}`;
+  const today = localDate();
+  const yesterday = (() => { const t = new Date(`${today}T12:00:00`); t.setDate(t.getDate() - 1); return t.toLocaleDateString("en-CA"); })();
+  const [open, setOpen] = useState(false);
+  const [next, setNext] = useState(d.progress!.next ? key(d.progress!.next) : key(list[0]));
+  const [date, setDate] = useState(today);
+  const i = list.findIndex((x) => key(x) === next);
+  const prev = i > 0 ? list[i - 1] : null;
+  const [gym, setGym] = useState(true);
+  const [gymDate, setGymDate] = useState(yesterday);
+  const skipped = list.slice(0, Math.max(0, i)).filter((x) => x.how !== "app" && !(gym && prev && key(x) === key(prev)));
+  if (!open) return <button className="link small" style={{ margin: "0 0 12px" }} onClick={() => setOpen(true)}>Plan out of step with the gym? Set where she is ›</button>;
+  return (
+    <section className="card">
+      <h2>Where she is</h2>
+      <p className="small muted" style={{ marginTop: 0 }}>If Spencer ran one of these days with her at the gym, mark it here. The home plan then carries on in order.</p>
+      <label className="small">Next session<select value={next} onChange={(e) => setNext(e.target.value)}>{list.filter((x) => x.how !== "app").map((x) => <option key={key(x)} value={key(x)}>{name(x)}</option>)}</select></label>
+      <label className="small">On<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+      {prev && prev.how !== "app" && (
+        <label className="small row" style={{ gap: 8, alignItems: "center", marginTop: 8 }}>
+          <input type="checkbox" checked={gym} onChange={(e) => setGym(e.target.checked)} style={{ width: "auto" }} />
+          <span>{name(prev)} was done with Spencer at the gym on</span>
+          {gym && <input type="date" value={gymDate} onChange={(e) => setGymDate(e.target.value)} style={{ width: "auto" }} />}
+        </label>
+      )}
+      {skipped.length > 0 && <p className="small muted">Marked skipped: {skipped.map((x) => `Wk ${x.week} Day ${x.day}`).join(", ")}.</p>}
+      <div className="row" style={{ gap: 12, marginTop: 8 }}>
+        <button className="primary" disabled={!!busy || !date} onClick={async () => { await act("resume", { next, date, ...(gym && prev ? { gymKey: key(prev), gymDate } : {}) }, "Saving…"); setOpen(false); }}>{busy === "Saving…" ? "Saving…" : "Save"}</button>
+        <button className="link" onClick={() => setOpen(false)}>Cancel</button>
+      </div>
     </section>
   );
 }

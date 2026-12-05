@@ -109,12 +109,13 @@ export async function workoutPage(aid: string, type: PageType, ref: string, toda
     if (!plan) return null;
     const wid = rec.done[ref];
     const workout = wid ? await getWorkout(aid, wid) : null;
-    let date = workout?.date ?? null;
-    if (!date) for (let mo = mondayOf(today), i = 0; i < 6 && !date; mo = addDays(mo, 7), i++) date = (await weekSlots(aid, rec, mo, today)).find((x) => x.key === ref)?.date ?? null;
+    const cov = wid ? null : rec.covered?.[ref] ?? null;
+    let date = workout?.date ?? cov?.date ?? null;
+    if (!date && !cov) for (let mo = mondayOf(today), i = 0; i < 6 && !date; mo = addDays(mo, 7), i++) date = (await weekSlots(aid, rec, mo, today)).find((x) => x.key === ref)?.date ?? null;
     const sessionKey = routineKeyFor(rec, week, day);
     return {
-      ...base, type, ref, title: `Spencer · Week ${week} Day ${day}`, when: date ? `${fmtDate(date)}${workout ? "" : " · pencilled in"}` : "Not scheduled yet", where: plan.title, date,
-      status: workout ? "done" : "planned", sessionKey, spPlan: plan, moved: !!rec.moves?.[ref], workout, clipKind: "workout",
+      ...base, type, ref, title: `Spencer · Week ${week} Day ${day}`, when: cov?.how === "gym" ? `${date ? fmtDate(date) : ""} · done with Spencer at the gym` : cov ? "Skipped" : date ? `${fmtDate(date)}${workout ? "" : " · pencilled in"}` : "Not scheduled yet", where: plan.title, date,
+      status: workout || cov?.how === "gym" ? "done" : "planned", sessionKey, spPlan: plan, moved: !!rec.moves?.[ref], workout, clipKind: "workout",
       clips: all.filter((c) => c.sessionId === sessionKey || (wid && c.workoutId === wid)), sheet: workout ? rec.sync?.msg ?? null : null,
     };
   }

@@ -27,6 +27,7 @@ export type SpencerRecord = {
   done: Record<string, string>; // "w1d1" → workout id
   moves?: Record<string, string>; // "w1d2" → date she/Dad moved it to
   startDate?: string | null; // first day of home sessions (defaults to "Date Start" on his sheet)
+  covered?: Record<string, Covered>; // sessions done with Spencer at the gym, or skipped, so the plan picks up from the right day
   next: SheetBlock | null; // a newer tab (Block 2) waiting for Week 3 to finish
   loads: Loads;
   written: Record<string, string>; // cell → what the app last wrote there
@@ -170,10 +171,33 @@ export async function connectScript(athleteId: string, scriptUrl: string) {
 
 // ---------- progress & the plan for one session
 
+export type Covered = { date: string | null; how: "gym" | "skip" };
+/** Done = logged in the app, or done with Spencer at the gym. Skipped ones don't count but aren't "next" either. */
+export const isDone = (rec: SpencerRecord, k: string) => !!rec.done[k] || rec.covered?.[k]?.how === "gym";
+const isPast = (rec: SpencerRecord, k: string) => !!rec.done[k] || !!rec.covered?.[k];
 export function progress(rec: SpencerRecord) {
   const list = sessions(rec.block);
-  const next = list.find((s) => !rec.done[dayKey(s.week, s.day)]) ?? null;
-  return { total: list.length, done: list.filter((s) => rec.done[dayKey(s.week, s.day)]).length, next, list: list.map((s) => ({ ...s, done: !!rec.done[dayKey(s.week, s.day)] })) };
+  const k = (s: { week: number; day: number }) => dayKey(s.week, s.day);
+  const next = list.find((s) => !isPast(rec, k(s))) ?? null;
+  return {
+    total: list.length, done: list.filter((s) => isDone(rec, k(s))).length, next,
+    list: list.map((s) => ({ ...s, done: isDone(rec, k(s)), how: rec.done[k(s)] ? "app" as const : rec.covered?.[k(s)]?.how ?? null })),
+  };
+}
+
+/**
+ * Pick up the plan at `nextKey` on `date`: everything before it that isn't logged is marked skipped,
+ * except `gym` (done with Spencer at the gym on a date). Later sessions follow in order.
+ */
+export function resumeAt(rec: SpencerRecord, nextKey: string, date: string, gym: { key: string; date: string } | null): SpencerRecord {
+  const keys = sessions(rec.block).map((s) => dayKey(s.week, s.day));
+  const at = keys.indexOf(nextKey);
+  if (at < 0) throw new Error("Not a session in this block");
+  const covered: Record<string, Covered> = {};
+  keys.slice(0, at).forEach((k) => { if (!rec.done[k]) covered[k] = { date: null, how: "skip" }; });
+  if (gym && keys.indexOf(gym.key) < at && !rec.done[gym.key]) covered[gym.key] = { date: gym.date, how: "gym" };
+  const begin = startOf(rec);
+  return { ...rec, covered, moves: { [nextKey]: date }, startDate: begin && begin <= date ? begin : date };
 }
 export const routineKeyFor = (rec: SpencerRecord, week: number, day: number) => `sp:${rec.blockId}:${dayKey(week, day)}`;
 export function parseRoutineKey(k: string | null | undefined) {
@@ -218,7 +242,7 @@ export async function sessionPlan(athleteId: string, rec: SpencerRecord, week: n
   }).filter((e) => e.exerciseId && (e.sets.length || e.section === "warmup"));
   return {
     routineKey: routineKeyFor(rec, week, dayN), name: `Spencer · Week ${week} · Day ${dayN}`, week, day: dayN, title: day.title,
-    targets: day.targets, exercises, done: !!rec.done[dayKey(week, dayN)], scale: day.scale ?? null,
+    targets: day.targets, exercises, done: isDone(rec, dayKey(week, dayN)), scale: day.scale ?? null,
   };
 }
 
@@ -229,6 +253,7 @@ export async function onWorkoutSaved(athleteId: string, w: Workout) {
   const rec = await getSpencer(athleteId);
   if (!rec || rec.blockId !== k.blockId) return null;
   rec.done[dayKey(k.week, k.day)] = w.id;
+  if (rec.covered) delete rec.covered[dayKey(k.week, k.day)];
   rec.pending = true;
   await saveSpencer(athleteId, rec);
   return syncSheet(athleteId);
@@ -504,9 +529,10 @@ export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: s
   const list = sessions(rec.block).map((x) => ({ ...x, key: dayKey(x.week, x.day), lower: isLower(x.title) }));
   const doneDates: Record<string, string> = {};
   for (const [k, id] of Object.entries(rec.done)) { const w = await getWorkout(athleteId, id); if (w) doneDates[k] = w.date; }
+  for (const [k, c] of Object.entries(rec.covered ?? {})) if (c.how === "gym" && c.date && !doneDates[k]) doneDates[k] = c.date;
   const perWeek = rec.block.days.length;
   const thisMonday = mondaysOf(today);
-  let queue = list.filter((x) => !doneDates[x.key]);
+  let queue = list.filter((x) => !doneDates[x.key] && !rec.covered?.[x.key]);
   let out: WeekSlot[] = [];
   // walk week by week from the current week to the one asked for
   for (let m = thisMonday; m <= monday; m = addD(m, 7)) {
@@ -536,6 +562,8 @@ export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: s
           if (all[a].lower && all[b].lower && g <= 1) pen += 8;
           if (g === 1) pen += 1; // prefer a day off between sessions
         }
+        // never three of his sessions on three days in a row (gym days with him count)
+        for (let a = 0; a + 2 < all.length; a++) if (gap(all[a].date, all[a + 2].date) === 2) pen += 6;
         if (score - pen > best.score) best = { score: score - pen, pick: [...pick] };
         return;
       }
