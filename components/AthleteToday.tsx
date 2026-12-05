@@ -71,7 +71,7 @@ export default function AthleteToday() {
           {d.todays.filter((x) => x.done && x.href).slice(0, 1).map((x) => <Link key={x.key} href={x.href!} className="at-link">Add notes or videos ›</Link>)}
         </>) : (<>
           <small>TODAY</small><h2>Off today</h2>
-          <p>{d.upcoming[0] ? `Next: ${d.upcoming[0].title} · ${dayLabel(d.upcoming[0].date, today)}` : "Nothing planned this week."} Recovery is part of the plan.</p>
+          <p>{d.upcoming[0] ? `Next: ${d.upcoming[0].title}, ${((l) => (l === "Tomorrow" ? "tomorrow" : `on ${l}`))(dayLabel(d.upcoming[0].date, today))}.` : "Nothing planned this week."} Recovery is part of the plan.</p>
           {d.pull && <button className="at-btn" onClick={() => startPlanWorkout(d.pull!, today)}>Do Spencer Day {d.pull.day} today</button>}
           <button className="at-link" onClick={() => setStart(true)}>Or start a session (hitting, throwing…) ›</button>
         </>)}
