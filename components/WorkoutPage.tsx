@@ -22,6 +22,8 @@ const FEEL = ["", "Rough", "Meh", "Solid", "Good", "Great"];
 
 export default function WorkoutPage({ type, refId, athleteId }: { type: string; refId: string; athleteId?: string }) {
   const [r, setR] = useState<Res | null>(null);
+  const [justDone, setJustDone] = useState(false);
+  useEffect(() => { setJustDone(new URLSearchParams(window.location.search).get("done") === "1"); }, []);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState<string | null>(null);
   const [clip, setClip] = useState<Clip | null>(null);
@@ -45,6 +47,16 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
       <p className="small muted" style={{ margin: 0 }}>{p.when}{p.type === "practice" && p.where ? ` · ${p.where}` : ""}</p>
       {p.status !== "planned" && <span className={`pill ${p.status === "done" ? "green" : ""}`} style={{ marginTop: 8, display: "inline-block" }}>{p.status === "done" ? "Done" : "Skipped"}</span>}
       {err && <p className="error">{err}</p>}
+
+      {/* just finished one of Spencer's sessions */}
+      {justDone && p.type === "sp" && p.status === "done" && p.spCount && (
+        <section className="done-banner" role="status">
+          <h2>{DONE_LINES[p.spCount.done % DONE_LINES.length]}</h2>
+          <p>{p.sheet?.startsWith("Updated") || p.sheet?.includes("up to date") ? "✓ Sent to Spencer's sheet. He'll see every set." : p.sheet ?? "Saved. It goes to Spencer's sheet as soon as it connects."}</p>
+          <p><b>{p.spCount.done} of {p.spCount.total}</b> sessions in this block{p.spCount.next ? ` · Next: ${p.spCount.next}` : " · Block complete! 🏆"}</p>
+          <div className="bar"><i style={{ width: `${Math.round((p.spCount.done / p.spCount.total) * 100)}%` }} /></div>
+        </section>
+      )}
 
       {/* actions */}
       <div className="wp-actions">
@@ -234,6 +246,8 @@ function AttachClips({ athleteId, sessionKey, have, onClose, onDone }: { athlete
     </Sheet>
   );
 }
+
+const DONE_LINES = ["That's how D1 players are built. 💜", "Another one in the books. 🔥", "Banked. Future you says thanks.", "Work done. Spencer's going to like this one.", "One more step toward D1. ✓"];
 
 function SpencerGymDay({ date, sp, dad, athleteId, onSaved }: { date: string; sp: { picked: string | null; options: { key: string; label: string }[] }; dad: boolean; athleteId: string; onSaved: () => void }) {
   const [busy, setBusy] = useState(false);

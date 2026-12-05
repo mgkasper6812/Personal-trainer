@@ -102,7 +102,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
     <header className="home-head">
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="eyebrow" suppressHydrationWarning>{dateLabel}{!isToday && <> · <button className="link" onClick={() => setDate(localDate())}>Back to today</button></>}</div>
-        <h1 style={{ margin: "2px 0 0" }}>{viewUser && d ? `${d.user.name}'s day` : `${greeting()}${d ? `, ${d.me.name}` : ""}`}</h1>
+        <h1 style={{ margin: "2px 0 0" }} suppressHydrationWarning>{viewUser && d ? `${d.user.name}'s day` : `${greeting()}${d ? `, ${d.me.name}` : ""}`}</h1>
       </div>
       {d && viewUser && <Link href="/today" className="switch-chip"><span className="avatar" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>{d.me.name[0]}</span>Me</Link>}
       <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>

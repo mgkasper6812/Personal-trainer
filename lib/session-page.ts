@@ -61,6 +61,7 @@ export type WorkoutPageData = {
   status: "planned" | "done" | "skipped";
   sessionKey: string; // what clips recorded here are tagged with
   spPlan: SessionPlan | null; moved: boolean;
+  spCount?: { done: number; total: number; next: string | null }; // Spencer block progress (on his session pages)
   spGym: { picked: string | null; options: { key: string; label: string }[] } | null; // gym with Spencer: which of his days
   practice: Session | null;
   workout: Workout | null;
@@ -123,6 +124,7 @@ export async function workoutPage(aid: string, type: PageType, ref: string, toda
     const sessionKey = routineKeyFor(rec, week, day);
     return {
       ...base, type, ref, title: `Spencer · Week ${week} Day ${day}`, when: cov?.how === "gym" ? `${date ? fmtDate(date) : ""} · done with Spencer at the gym` : date ? `${fmtDate(date)}${workout ? "" : " · pencilled in"}` : "Not scheduled yet", where: plan.title, date,
+      spCount: ((p) => ({ done: p.done, total: p.total, next: p.next ? `Week ${p.next.week} Day ${p.next.day}: ${p.next.title}` : null }))(progress(rec)),
       status: workout || cov?.how === "gym" ? "done" : "planned", sessionKey, spPlan: plan, moved: !!rec.moves?.[ref], workout, clipKind: "workout",
       clips: all.filter((c) => c.sessionId === sessionKey || (wid && c.workoutId === wid)), sheet: workout ? rec.sync?.msg ?? null : null,
     };

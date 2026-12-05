@@ -916,3 +916,19 @@ label.reel-range { flex-direction: row; align-items: center; }
 [data-side="athlete"] nav.tabbar { background: rgba(18,15,31,.94); border-top-color: var(--line); }
 [data-side="athlete"] nav.tabbar .fab { box-shadow: 0 4px 14px rgba(0,0,0,.4); }
 [data-side="athlete"] .home-head h1 { font-size: clamp(22px, 6.6vw, 30px); }
+/* motivation: Road to D1 */
+.at-note { margin: 8px 0 0; font-size: 13px; color: rgba(255,255,255,.88); }
+.at-d1 { display: block; text-decoration: none; color: inherit; }
+.at-hype { margin: 2px 0 8px; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.d1-row { display: grid; grid-template-columns: 64px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; }
+.d1-l { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.d1-bar { height: 8px; border-radius: 99px; background: var(--card2); overflow: hidden; }
+.d1-bar i { display: block; height: 100%; border-radius: 99px; background: var(--grad, var(--accent)); }
+.d1-v { font-weight: 700; font-size: 15px; text-align: right; min-width: 78px; }
+.d1-v small { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+.d1-v small.ok { color: var(--green); }
+.done-banner { border-radius: 20px; padding: 16px; margin-bottom: 12px; color: #fff; background: linear-gradient(135deg, #9F86F5, #6D4AE0); }
+.done-banner h2 { margin: 0 0 4px; color: #fff; }
+.done-banner p { margin: 4px 0 0; font-size: 14px; color: rgba(255,255,255,.9); }
+.done-banner .bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.25); margin-top: 10px; overflow: hidden; }
+.done-banner .bar i { display: block; height: 100%; background: #fff; border-radius: 99px; }

@@ -2,7 +2,8 @@ import { requireUser } from "@/lib/auth";
 import { getCheckIn, getProfile, getYesterdayCheckIn } from "@/lib/data";
 import { addDays, isDate, mondayOf } from "@/lib/dates";
 import { bad, handle, ok } from "@/lib/http";
-import { metricsFor } from "@/lib/numbers-data";
+import { metricsFor, progressFor } from "@/lib/numbers-data";
+import { d1Gaps, hypeLine } from "@/lib/motivation";
 import { fmtNum } from "@/lib/numbers";
 import { getSessions, practicePair } from "@/lib/practice-data";
 import { evaluate } from "@/lib/rules";
@@ -60,7 +61,13 @@ export const GET = handle(async (req) => {
   for (const x of sessions.filter((y) => y.done && y.date <= today && y.date >= addDays(today, -6) && (y.type === "sp" || y.type === "practice" || y.type === "own")).slice(-3))
     latest.push({ date: x.date, kind: "done", text: `Done · ${x.title}`, href: x.href ?? undefined });
 
+  // the road to D1: her best vs the D1 line on each number that has one
+  const gaps = d1Gaps(metrics);
+  const streak = metrics.length ? (await progressFor(athlete.id, today, metrics)).streak : 0;
+  const d1 = { gaps: gaps.slice(0, 4), hype: hypeLine(athlete.name, gaps, streak, sp ? { done: sp.done, total: sp.total } : null, today), streak, target: (profile as AthleteProfile | null)?.targetLevel ?? null };
+
   return ok({
+    d1,
     athlete: { id: athlete.id, name: athlete.name },
     readiness: readiness ? { status: readiness.status, checkedIn: true } : { status: null, checkedIn: false },
     next, heroPlan, pull, todays, upcoming, week, weekDone, weekTotal: thisWeek.length,

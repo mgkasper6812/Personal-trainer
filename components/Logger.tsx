@@ -169,7 +169,8 @@ export default function Logger() {
       };
       const r = await api<{ workout: Workout }>("/api/workouts", { body });
       saveActive(null);
-      window.location.href = `/history/${r.workout.id}?done=1`;
+      const sp = w.routineKey?.match(/^sp:\w+:(w\d+d\d+)$/);
+      window.location.href = sp ? `/w/sp/${sp[1]}?done=1` : `/history/${r.workout.id}?done=1`;
     } catch (e) {
       setErr((e as Error).message); setSaving(false);
     }
@@ -200,6 +201,7 @@ export default function Logger() {
           <button className="primary big wide row" style={{ justifyContent: "center", gap: 8 }} onClick={startNow}><IconPlay size={18} />Start now</button>
           <button className="wide" onClick={logPast}>Already done? Log it from your Watch or another app</button>
           <p className="small muted" style={{ margin: "8px 0 0", textAlign: "center" }}>The clock starts when you tap Start — or when you tick your first set.</p>
+          {w.routineKey?.startsWith("sp:") && <p className="small" style={{ margin: "8px 0 0", textAlign: "center" }}>👀 Spencer sees every set you tick, right in his sheet. Log them all.</p>}
           <QuickCheckIn />
         </section>
       )}

@@ -1,3 +1,4 @@
+import { athleteMorning, motivationPush, unloggedNudge } from "./motivation";
 import * as webpush from "web-push";
 import { listUsers } from "./auth";
 import { getCheckIn, getEvening, getMealPlan, getProfile, getProgram, getRecipe } from "./data";
@@ -115,7 +116,7 @@ export async function dispatch(now = new Date()) {
       const key = `pushsent:${user.id}:${d.kind}:${date}`;
       if (await db().get(key)) continue;
       let msg: { title: string; body: string; url: string; tag: string } | null = null;
-      if (d.kind === "morning") msg = await morningMessage(user, date);
+      if (d.kind === "morning") msg = user.role === "athlete" ? await athleteMorning(user, date, !!(await getCheckIn(user.id, date))) : await morningMessage(user, date);
       else if (d.kind === "evening") msg = await eveningMessage(user, date);
       else {
         const hh = String(Math.floor(minutes / 60)).padStart(2, "0"), mm = String(minutes % 60).padStart(2, "0");
@@ -124,6 +125,13 @@ export async function dispatch(now = new Date()) {
       }
       await db().set(key, true); // mark first so a slow send can't double-fire
       if (msg) results.push(`${user.name}:${d.kind}:${await send(user.id, msg)}`);
+    }
+    // her side: smart motivation (one a day at most, each with a real reason) and the unlogged-session nudge
+    if (user.role === "athlete") {
+      for (const [kind, fn] of [["motiv", motivationPush], ["evening-sp", unloggedNudge]] as const) {
+        const msg = await fn(user, date, minutes).catch((e) => { console.warn(`${kind} push failed`, e); return null; });
+        if (msg) results.push(`${user.name}:${kind}:${await send(user.id, msg)}`);
+      }
     }
     // her side: right after a gym session, lesson or team practice, a nudge to add notes and videos while it's fresh
     if (user.role === "athlete") {

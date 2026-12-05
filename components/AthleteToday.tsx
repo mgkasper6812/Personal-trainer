@@ -10,7 +10,9 @@ import { CheckInForm } from "./Today";
 import StartSession from "./StartSession";
 import { IconChat, IconChevron, IconPlay } from "./icons";
 
+type Gap = { key: string; label: string; unit: string; best: number; target: number; gap: number; decimals: number; lower: boolean; pct: number; level: string };
 type Home = {
+  d1: { gaps: Gap[]; hype: string; streak: number; target: string | null };
   athlete: { id: string; name: string };
   readiness: { status: "green" | "yellow" | "red" | null; checkedIn: boolean };
   next: AgendaItem | null; heroPlan: SessionPlan | null; pull: SessionPlan | null;
@@ -20,6 +22,7 @@ type Home = {
   spencer: { done: number; total: number } | null;
   latest: { date: string; kind: "best" | "spencer" | "dad" | "done"; text: string; href?: string }[];
 };
+const fmt = (v: number, d: number) => (d === 2 ? v.toFixed(2) : d === 1 ? (Number.isInteger(v) ? String(v) : v.toFixed(1)) : String(Math.round(v)));
 const READY = { green: "Ready", yellow: "Take it easier", red: "Recovery day" } as const;
 const D = ["S", "M", "T", "W", "T", "F", "S"];
 const hm = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
@@ -62,6 +65,7 @@ export default function AthleteToday() {
           <h2>{n.title}</h2>
           <p>{n.type === "sp" && d.heroPlan ? `${d.heroPlan.title} · ${d.heroPlan.exercises.length} exercises` : n.sub}</p>
           {n.type === "sp" && d.heroPlan && <button className="at-btn" onClick={() => startPlanWorkout(d.heroPlan!, today)}><IconPlay size={16} /> Start Day {d.heroPlan.day}</button>}
+          {n.type === "sp" && <p className="at-note">👀 Spencer sees every set you log in his sheet.</p>}
           {n.type === "practice" && <Link className="at-btn" href={n.href!}>Open practice</Link>}
           {["gym", "lesson", "team"].includes(n.type) && <div className="at-rec"><RecordButton link={{ kind: n.type === "lesson" ? "swing" : n.type === "gym" ? "workout" : undefined, date: today, note: n.title, sessionId: n.key }} label="Record a clip" onAdded={() => load()} /></div>}
           {n.href && n.type !== "practice" && <Link href={n.href} className="at-link">{["gym", "lesson", "team"].includes(n.type) ? "Notes & videos ›" : "Plan, demos & videos ›"}</Link>}
@@ -92,6 +96,23 @@ export default function AthleteToday() {
           })}
         </div>
       </Link>
+
+      {/* the road to D1 */}
+      {d.d1.gaps.length > 0 ? (
+        <Link href="/numbers" className="card at-d1">
+          <div className="card-label"><span>Road to {d.d1.target && d.d1.target !== "open" ? d.d1.target : "D1"}</span>{d.d1.streak > 0 && <span>🔥 {d.d1.streak}-wk streak</span>}</div>
+          <p className="at-hype">{d.d1.hype}</p>
+          {d.d1.gaps.map((g) => (
+            <div key={g.key} className="d1-row">
+              <span className="d1-l">{g.label}</span>
+              <span className="d1-bar"><i style={{ width: `${Math.round(g.pct * 100)}%` }} /></span>
+              <span className="d1-v">{fmt(g.best, g.decimals)}{g.gap > 0 ? <small>{g.lower ? "−" : "+"}{fmt(g.gap, g.decimals)} to {g.level}</small> : <small className="ok">{g.level} ✓</small>}</span>
+            </div>
+          ))}
+        </Link>
+      ) : (
+        <Link href="/numbers" className="card at-d1"><div className="card-label"><span>Road to D1</span></div><p className="at-hype">{d.d1.hype} Log a test (exit velo, arm, home-to-first) to see your gap to the D1 range.</p></Link>
+      )}
 
       {/* coming up */}
       {d.upcoming.length > 0 && (<>
