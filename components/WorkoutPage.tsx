@@ -72,6 +72,9 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
         {p.clips.length > 0 && <div className="clip-grid" style={{ marginTop: 10 }}>{p.clips.map((c) => <ClipThumb key={c.id} c={c} onClick={() => setClip(c)} />)}</div>}
       </section>
 
+      {/* gym with Spencer: which of his days */}
+      {p.type === "gym" && p.spGym && <SpencerGymDay date={p.ref} sp={p.spGym} dad={dad} athleteId={r.athlete.id} onSaved={load} />}
+
       {/* gym day notes */}
       {["gym", "lesson", "team", "own"].includes(p.type) && <GymNotes type={p.type} refId={p.ref} date={p.date ?? today} gym={p.gym} worked={p.worked} canEdit={her || dad} dad={dad} uq={uq} onSaved={load} />}
 
@@ -229,5 +232,29 @@ function AttachClips({ athleteId, sessionKey, have, onClose, onDone }: { athlete
         <button className="primary wide" style={{ marginTop: 12 }} disabled={!pick.length || busy} onClick={attach}>{busy ? "Adding…" : `Add ${pick.length || ""} clip${pick.length === 1 ? "" : "s"}`}</button>
       </>)}
     </Sheet>
+  );
+}
+
+function SpencerGymDay({ date, sp, dad, athleteId, onSaved }: { date: string; sp: { picked: string | null; options: { key: string; label: string }[] }; dad: boolean; athleteId: string; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const label = sp.options.find((x) => x.key === sp.picked)?.label;
+  async function pick(key: string) {
+    setBusy(true); setErr("");
+    try { await api(`/api/spencer?user=${athleteId}`, { body: { action: "gymDay", date, key: key || null } }); onSaved(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <section className="card">
+      <h2 style={{ margin: 0 }}>Spencer&rsquo;s program</h2>
+      {dad ? (<>
+        <p className="small muted" style={{ margin: "4px 0 8px" }}>Which of his days did they do today? It counts as done, and her home sessions re-plan around it, in order.</p>
+        <select value={sp.picked ?? ""} disabled={busy} onChange={(e) => pick(e.target.value)} aria-label="Spencer day done at the gym">
+          <option value="">Not one of his program days</option>
+          {sp.options.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+        </select>
+        {err && <p className="error small">{err}</p>}
+      </>) : <p className="small" style={{ margin: "4px 0 0" }}>{label ? <>Did <b>{label}</b> with Spencer. ✓</> : "Dad sets which of Spencer's days you did here."}</p>}
+    </section>
   );
 }

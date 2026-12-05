@@ -61,12 +61,12 @@ export default function SpencerPage({ athleteId, parent, self }: { athleteId?: s
                 const s = d.progress!.list.find((y) => y.week === wi + 1 && y.day === x.n);
                 const isNext = d.progress!.next?.week === wi + 1 && d.progress!.next?.day === x.n;
                 const k = `w${wi + 1}d${x.n}`;
-                return <button key={k} className={`cell ${s?.done ? "done" : ""} ${isNext ? "next" : ""}`} onClick={() => setPick(k)} aria-label={`Week ${wi + 1} day ${x.n}${s?.done ? ", done" : isNext ? ", next" : ""}`}>{s?.how === "gym" ? "S✓" : s?.done ? "✓" : s?.how === "skip" ? "–" : isNext ? "Next" : "·"}</button>;
+                return <button key={k} className={`cell ${s?.done ? "done" : ""} ${isNext ? "next" : ""}`} onClick={() => setPick(k)} aria-label={`Week ${wi + 1} day ${x.n}${s?.done ? ", done" : isNext ? ", next" : ""}`}>{s?.how === "gym" ? "S✓" : s?.done ? "✓" : isNext ? "Next" : "·"}</button>;
               })}
             </Fragment>))}
           </div>
           <p className="small muted" style={{ margin: "10px 0 0" }}>{d.days!.map((x) => `Day ${x.n}: ${x.title}`).join(" · ")}</p>
-          {d.progress.list.some((x) => x.how === "gym" || x.how === "skip") && <p className="small muted" style={{ margin: "4px 0 0" }}>S✓ = done with Spencer at the gym · – = skipped</p>}
+          {d.progress.list.some((x) => x.how === "gym") && <p className="small muted" style={{ margin: "4px 0 0" }}>S✓ = done with Spencer at the gym</p>}
         </section>
 
         {parent && <WhereSheIs d={d} busy={busy} act={act} />}

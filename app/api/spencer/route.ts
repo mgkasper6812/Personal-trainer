@@ -96,6 +96,18 @@ export const POST = handle(async (req) => {
     await saveSpencer(athlete.id, { ...rec, startDate: d, moves: {} });
     return ok(await view(await getSpencer(athlete.id), athlete.id, true));
   }
+  if (b.action === "gymDay") {
+    // Dad: which of Spencer's days they did at the gym on `date` (key null = none). The home plan re-flows.
+    const date = String(b.date ?? ""), k = b.key == null || b.key === "" ? null : String(b.key);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (k && !/^w\dd\d$/.test(k))) return bad("Bad day");
+    if (k && rec.done[k]) return bad("She already logged that one in the app");
+    const covered = Object.fromEntries(Object.entries(rec.covered ?? {}).filter(([kk, c]) => c.how === "gym" && c.date !== date && kk !== k));
+    if (k) covered[k] = { date, how: "gym" };
+    const moves = { ...(rec.moves ?? {}) }; if (k) delete moves[k];
+    const order = (rec.order ?? []).filter((x) => x !== k);
+    await saveSpencer(athlete.id, { ...rec, covered, moves, order });
+    return ok({ ok: true });
+  }
   if (b.action === "resume") {
     // Dad: "she did Day 3 with Spencer yesterday, Day 4 is today" — pick the plan up from there
     const k = String(b.next ?? ""), date = String(b.date ?? "");

@@ -55,7 +55,7 @@ export const POST = handle(async (req) => {
     const rec = await getSpencer(target.id);
     if (rec) {
       const sp = p.spencerPlan, K = /^w\dd\d$/, D = /^\d{4}-\d{2}-\d{2}$/;
-      const covered = Object.fromEntries(Object.entries(sp.covered ?? {}).filter(([k, c]) => K.test(k) && (c.how === "gym" || c.how === "skip") && (c.date == null || D.test(c.date))));
+      const covered = Object.fromEntries(Object.entries(sp.covered ?? {}).filter(([k, c]) => K.test(k) && c.how === "gym" && (c.date == null || D.test(c.date))));
       const moves = Object.fromEntries(Object.entries(sp.moves ?? {}).filter(([k, d]) => K.test(k) && D.test(d)));
       await saveSpencer(target.id, { ...rec, covered, moves, order: (sp.order ?? []).filter((k) => K.test(k)), ...(sp.startDate && D.test(sp.startDate) ? { startDate: sp.startDate } : {}) });
     }

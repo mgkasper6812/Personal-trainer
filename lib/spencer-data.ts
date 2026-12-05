@@ -28,7 +28,7 @@ export type SpencerRecord = {
   moves?: Record<string, string>; // "w1d2" → date she/Dad moved it to
   startDate?: string | null; // first day of home sessions (defaults to "Date Start" on his sheet)
   order?: string[]; // custom session order when real life went out of sequence (e.g. ["w1d4","w1d1","w1d2"]); the rest follow in order
-  covered?: Record<string, Covered>; // sessions done with Spencer at the gym, or skipped, so the plan picks up from the right day
+  covered?: Record<string, Covered>; // sessions done with Spencer at the gym ("skip" is legacy and ignored: sessions are never skipped, they push)
   next: SheetBlock | null; // a newer tab (Block 2) waiting for Week 3 to finish
   loads: Loads;
   written: Record<string, string>; // cell → what the app last wrote there
@@ -175,7 +175,7 @@ export async function connectScript(athleteId: string, scriptUrl: string) {
 export type Covered = { date: string | null; how: "gym" | "skip" };
 /** Done = logged in the app, or done with Spencer at the gym. Skipped ones don't count but aren't "next" either. */
 export const isDone = (rec: SpencerRecord, k: string) => !!rec.done[k] || rec.covered?.[k]?.how === "gym";
-const isPast = (rec: SpencerRecord, k: string) => !!rec.done[k] || !!rec.covered?.[k];
+const isPast = (rec: SpencerRecord, k: string) => isDone(rec, k);
 /** Sessions in the order she'll do them: Dad's custom order first (where it applies), then the sheet's order. */
 export function ordered<T extends { week: number; day: number }>(rec: SpencerRecord, list: T[]): T[] {
   const o = rec.order ?? [];
@@ -207,6 +207,7 @@ export function resumeAt(rec: SpencerRecord, nextKey: string, date: string, gym:
   const at = keys.indexOf(nextKey);
   if (at < 0) throw new Error("Not a session in this block");
   const covered: Record<string, Covered> = { ...(rec.covered ?? {}) };
+  for (const k of Object.keys(covered)) if (covered[k].how !== "gym") delete covered[k]; // nothing is ever skipped
   if (gym && keys.includes(gym.key) && !rec.done[gym.key]) covered[gym.key] = { date: gym.date, how: "gym" };
   const earlier = keys.slice(0, at).filter((k) => !rec.done[k] && !covered[k]);
   const begin = startOf(rec);
@@ -545,8 +546,9 @@ export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: s
   for (const [k, c] of Object.entries(rec.covered ?? {})) if (c.how === "gym" && c.date && !doneDates[k]) doneDates[k] = c.date;
   const perWeek = rec.block.days.length;
   const thisMonday = mondaysOf(today);
-  let queue = list.filter((x) => !doneDates[x.key] && !rec.covered?.[x.key]);
+  let queue = list.filter((x) => !doneDates[x.key] && rec.covered?.[x.key]?.how !== "gym");
   let out: WeekSlot[] = [];
+  let carry: { date: string; lower: boolean }[] = []; // last week's sessions, so rules hold across the weekend
   // walk week by week from the current week to the one asked for
   for (let m = thisMonday; m <= monday; m = addD(m, 7)) {
     const dates = Array.from({ length: 7 }, (_, i) => addD(m, i));
@@ -557,17 +559,25 @@ export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: s
     const room = Math.max(0, perWeek - doneHere.length);
     const want = queue.slice(0, Math.min(room, open.length));
     // moved sessions keep their day (if it's in this week and still open)
-    const pinned = want.filter((x) => rec.moves?.[x.key] && open.includes(rec.moves[x.key]));
+    // never skip, never reorder: a pin only holds while everything before it is placed earlier; otherwise it pushes back with the rest
+    const pinned: typeof want = [];
+    let last = "";
+    for (const x of want) {
+      const d = rec.moves?.[x.key];
+      if (!d || !open.includes(d) || d <= last) break;
+      pinned.push(x); last = d;
+    }
     const free = want.filter((x) => !pinned.includes(x));
-    const freeDates = open.filter((d) => !pinned.some((x) => rec.moves![x.key] === d));
+    const freeDates = open.filter((d) => d > last);
     const info = new Map(dates.concat(addD(m, 7)).map((d) => [d, dayInfo(d)]));
+    const gymHere = dates.filter((d) => info.get(d)!.blocks.some((b) => b.kind === "trainer") && !doneHere.some((x) => x.date === d) && !carry.some((x) => x.date === d));
     // best in-order assignment of `free` to increasing dates
     let best: { score: number; pick: string[] } = { score: -Infinity, pick: [] };
     const fixed = [...doneHere.map((x) => ({ date: x.date, lower: x.lower })), ...pinned.map((x) => ({ date: rec.moves![x.key], lower: x.lower }))];
     // place the first n of `free` (in order); anything that doesn't fit well rolls to next week
     const go = (i: number, from: number, pick: string[], score: number, n = free.length) => {
       if (i === n) {
-        const all = [...fixed, ...pick.map((d, j) => ({ date: d, lower: free[j].lower }))].sort((a, b) => a.date.localeCompare(b.date));
+        const all = [...carry, ...fixed, ...pick.map((d, j) => ({ date: d, lower: free[j].lower }))].sort((a, b) => a.date.localeCompare(b.date));
         score -= (free.length - n) * 5;
         let pen = 0;
         for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
@@ -577,6 +587,9 @@ export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: s
         }
         // never three of his sessions on three days in a row (gym days with him count)
         for (let a = 0; a + 2 < all.length; a++) if (gap(all[a].date, all[a + 2].date) === 2) pen += 6;
+        // softer: avoid three in a row counting gym days with him (don't drop a session over it)
+        const withGym = [...all.map((x) => x.date), ...gymHere].sort();
+        for (let a = 0; a + 2 < withGym.length; a++) if (gap(withGym[a], withGym[a + 2]) === 2) pen += 2;
         if (score - pen > best.score) best = { score: score - pen, pick: [...pick] };
         return;
       }
@@ -593,6 +606,9 @@ export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: s
     const weekSlots = [...doneHere, ...placed].sort((a, b) => a.date.localeCompare(b.date));
     if (m === monday) out = weekSlots.map(({ key, week, day, title, lower, date, done, moved }) => ({ key, week, day, title, lower, date, done, moved }));
     queue = queue.filter((x) => !placed.some((y) => y.key === x.key));
+    // gym days with him count toward "three in a row" too
+    const gymDays = dates.filter((d) => info.get(d)?.blocks.some((b) => b.kind === "trainer") && !weekSlots.some((x) => x.date === d)).map((d) => ({ date: d, lower: false }));
+    carry = [...weekSlots.map((x) => ({ date: x.date, lower: x.lower })), ...gymDays].filter((x) => x.date >= addD(m, 5));
   }
   if (monday < thisMonday) {
     // past weeks: only what she did

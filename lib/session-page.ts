@@ -61,6 +61,7 @@ export type WorkoutPageData = {
   status: "planned" | "done" | "skipped";
   sessionKey: string; // what clips recorded here are tagged with
   spPlan: SessionPlan | null; moved: boolean;
+  spGym: { picked: string | null; options: { key: string; label: string }[] } | null; // gym with Spencer: which of his days
   practice: Session | null;
   workout: Workout | null;
   gym: GymLog | null; // quick notes (gym, lesson, team, own)
@@ -78,15 +79,22 @@ export const sessionKeyFor = (type: BlockType, date: string) => `${type}:${date}
 
 export async function workoutPage(aid: string, type: PageType, ref: string, today: string): Promise<WorkoutPageData | null> {
   const all = await getClips(aid);
-  const base = { spPlan: null, moved: false, practice: null, workout: null, gym: null, worked: [] as string[], clipKind: null as string | null, sheet: null };
+  const base = { spGym: null as { picked: string | null; options: { key: string; label: string }[] } | null, spPlan: null, moved: false, practice: null, workout: null, gym: null, worked: [] as string[], clipKind: null as string | null, sheet: null };
   if (type === "gym" || type === "lesson" || type === "team") {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(ref)) return null;
     const b = blocksOn(await getSchedule(aid), ref).blocks.find((x) => x.kind === BLOCK_KIND[type]);
     const sessionKey = sessionKeyFor(type, ref);
     const gym = await getSessionLog(aid, type, ref);
     const clips = all.filter((c) => c.sessionId === sessionKey);
+    // gym with Spencer: which of his days they did (Dad sets it; the home plan re-flows around it)
+    let spGym: { picked: string | null; options: { key: string; label: string }[] } | null = null;
+    const rec = type === "gym" ? await getSpencer(aid) : null;
+    if (rec) {
+      const picked = Object.entries(rec.covered ?? {}).find(([, c]) => c.how === "gym" && c.date === ref)?.[0] ?? null;
+      spGym = { picked, options: progress(rec).list.filter((x) => !x.done || `w${x.week}d${x.day}` === picked).map((x) => ({ key: `w${x.week}d${x.day}`, label: `Wk ${x.week} Day ${x.day}: ${x.title}` })) };
+    }
     return {
-      ...base, type, ref, title: b?.label || BLOCK_TITLE[type], when: `${fmtDate(ref)}${b ? ` · ${fmtT(b.start)}–${fmtT(b.end)}` : ""}`, where: null, date: ref,
+      ...base, spGym, type, ref, title: b?.label || BLOCK_TITLE[type], when: `${fmtDate(ref)}${b ? ` · ${fmtT(b.start)}–${fmtT(b.end)}` : ""}`, where: null, date: ref,
       status: gym || clips.length || ref < today ? "done" : "planned", sessionKey, gym, clips, worked: WORKED[type], clipKind: type === "lesson" ? "swing" : type === "gym" ? "workout" : null,
     };
   }
@@ -109,12 +117,12 @@ export async function workoutPage(aid: string, type: PageType, ref: string, toda
     if (!plan) return null;
     const wid = rec.done[ref];
     const workout = wid ? await getWorkout(aid, wid) : null;
-    const cov = wid ? null : rec.covered?.[ref] ?? null;
+    const cov = wid || rec.covered?.[ref]?.how !== "gym" ? null : rec.covered[ref];
     let date = workout?.date ?? cov?.date ?? null;
     if (!date && !cov) for (let mo = mondayOf(today), i = 0; i < 6 && !date; mo = addDays(mo, 7), i++) date = (await weekSlots(aid, rec, mo, today)).find((x) => x.key === ref)?.date ?? null;
     const sessionKey = routineKeyFor(rec, week, day);
     return {
-      ...base, type, ref, title: `Spencer · Week ${week} Day ${day}`, when: cov?.how === "gym" ? `${date ? fmtDate(date) : ""} · done with Spencer at the gym` : cov ? "Skipped" : date ? `${fmtDate(date)}${workout ? "" : " · pencilled in"}` : "Not scheduled yet", where: plan.title, date,
+      ...base, type, ref, title: `Spencer · Week ${week} Day ${day}`, when: cov?.how === "gym" ? `${date ? fmtDate(date) : ""} · done with Spencer at the gym` : date ? `${fmtDate(date)}${workout ? "" : " · pencilled in"}` : "Not scheduled yet", where: plan.title, date,
       status: workout || cov?.how === "gym" ? "done" : "planned", sessionKey, spPlan: plan, moved: !!rec.moves?.[ref], workout, clipKind: "workout",
       clips: all.filter((c) => c.sessionId === sessionKey || (wid && c.workoutId === wid)), sheet: workout ? rec.sync?.msg ?? null : null,
     };
@@ -150,6 +158,9 @@ export async function agenda(aid: string, from: string, to: string, today: strin
   const out: AgendaItem[] = [];
   const sched = await getSchedule(aid);
   const clips = await getClips(aid);
+  const rec = await getSpencer(aid);
+  const gymDay = (d: string) => { const k = Object.entries(rec?.covered ?? {}).find(([, c]) => c.how === "gym" && c.date === d)?.[0]; return k ? `Spencer Wk ${k[1]} Day ${k[3]}` : ""; };
+  const gymDates = new Set<string>();
   for (let d = from; d <= to; d = addDays(d, 1)) {
     for (const b of blocksOn(sched, d).blocks) {
       if (b.kind === "school") { out.push({ key: `school:${d}`, type: "school", date: d, start: b.start, end: b.end, title: "School", sub: "", href: null, done: d < today }); continue; }
@@ -158,8 +169,9 @@ export async function agenda(aid: string, from: string, to: string, today: strin
       const log = await getSessionLog(aid, type, d);
       const n = clips.filter((c) => c.sessionId === sessionKeyFor(type, d)).length;
       out.push({ key: sessionKeyFor(type, d), type, date: d, start: b.start, end: b.end, title: b.label || BLOCK_TITLE[type],
-        sub: [log?.worked.slice(0, 2).join(", "), n ? `${n} clip${n > 1 ? "s" : ""}` : "", !log && !n && d <= today ? "Add notes or videos" : ""].filter(Boolean).join(" · "),
-        href: pageHref(type, d), done: !!log || n > 0 || d < today });
+        sub: [type === "gym" ? gymDay(d) : "", log?.worked.slice(0, 2).join(", "), n ? `${n} clip${n > 1 ? "s" : ""}` : "", !log && !n && d <= today ? "Add notes or videos" : ""].filter(Boolean).join(" · "),
+        href: pageHref(type, d), done: !!log || n > 0 || d < today || (type === "gym" && !!gymDay(d)) });
+      if (type === "gym") gymDates.add(d);
     }
   }
   for (let m = mondayOf(from); m <= to; m = addDays(m, 7)) {
@@ -170,10 +182,10 @@ export async function agenda(aid: string, from: string, to: string, today: strin
         href: pageHref("practice", `${s.date}.${s.id}`), done: s.status === "done" });
     }
   }
-  const rec = await getSpencer(aid);
   if (rec) for (let m = mondayOf(from); m <= to; m = addDays(m, 7)) {
     for (const sl of await weekSlots(aid, rec, m, today)) {
       if (sl.date < from || sl.date > to) continue;
+      if (sl.done && !rec.done[sl.key] && gymDates.has(sl.date)) continue; // shown on the gym row instead
       out.push({ key: `sp:${sl.key}`, type: "sp", date: sl.date, start: null, end: null, title: `Spencer · Wk ${sl.week} Day ${sl.day}`, sub: `${sl.lower ? "Lower" : "Upper"} · at home`,
         href: pageHref("sp", sl.key), done: sl.done, lower: sl.lower, moved: sl.moved });
     }

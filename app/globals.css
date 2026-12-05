@@ -883,3 +883,36 @@ label.reel-range { flex-direction: row; align-items: center; }
 [data-side="athlete"] nav.tabbar .fab svg { width: 22px; height: 22px; }
 [data-side="athlete"] input, [data-side="athlete"] textarea, [data-side="athlete"] select { background: #fff; }
 [data-side="athlete"] .home-head h1 { font-size: clamp(24px, 7vw, 30px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ================= Her side: dark (matches the redesign mockup) ================= */
+[data-side="athlete"] {
+  --bg: #120F1F; --card: #1C1830; --card2: #262041; --text: #EEEAF8; --muted: #A59FBE; --line: #332C52; --track: #332C52;
+  --accent: #8B6CF0; --accent-ink: #FFFFFF; --accent2: #7C93FF; --soft: #2E2556; --nav: rgba(18,15,31,.94); --input: #241E3D;
+  --grad: linear-gradient(135deg, #9F86F5 0%, #6D4AE0 100%);
+  --green: #4ADE80; --yellow: #FBBF24; --red: #F87171; --warn-bg: #2A1E12; --warn: #FB923C;
+  --glow: rgba(139, 108, 240, 0.32);
+  color-scheme: dark;
+}
+[data-side="athlete"] .hero { background: linear-gradient(160deg, #241D44 0%, #1C1830 100%); }
+[data-side="athlete"] .seg-tabs button.on { background: var(--card2); color: var(--text); }
+[data-side="athlete"] input, [data-side="athlete"] textarea, [data-side="athlete"] select { background: var(--input); color: var(--text); border-color: var(--line); }
+[data-side="athlete"] .chip { background: var(--soft); color: #C9B8FF; }
+[data-side="athlete"] .chip.on { color: #fff; }
+[data-side="athlete"] .ready-chip, [data-side="athlete"] .ready-chip.green { background: var(--soft); color: #B9A6FF; border-color: transparent; }
+[data-side="athlete"] .ready-chip.yellow { background: #3A2A10; color: #FBBF24; }
+[data-side="athlete"] .ready-chip.red { background: #3B1518; color: #F87171; }
+[data-side="athlete"] .at-hero { box-shadow: none; }
+[data-side="athlete"] .wk7 i.none { border-color: var(--line); }
+[data-side="athlete"] .wk7 > div.on i, [data-side="athlete"] .wk7 > div.on .dots i.none { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #EEEAF8; }
+[data-side="athlete"] .wchip.k-school { color: #93B4FF; border-color: #2C3A66; background: #1A2340; }
+[data-side="athlete"] .wchip.k-work { color: #FDBA74; border-color: #5A3A1A; background: #2A1E12; }
+[data-side="athlete"] .wchip.k-trainer, [data-side="athlete"] .wchip.k-workout.trainer { color: #D8B4FE; border-color: #4C2F75; background: #2A1C45; }
+[data-side="athlete"] .wchip.k-team, [data-side="athlete"] .wchip.k-lesson { color: #86EFAC; border-color: #1F5136; background: #14291E; }
+[data-side="athlete"] .at-tag.best, [data-side="athlete"] .act-ic.k-test { background: #3A2E0E; color: #FCD34D; }
+[data-side="athlete"] .at-tag.dad, [data-side="athlete"] .act-ic.k-checkin { background: #14291E; color: #86EFAC; }
+[data-side="athlete"] .act-ic.k-video { background: #1A2340; color: #93B4FF; }
+[data-side="athlete"] .heat i.half, [data-side="athlete"] i.key.half { background: #4A3C8A; }
+[data-side="athlete"] .sheet-backdrop { background: rgba(0,0,0,.55); }
+[data-side="athlete"] nav.tabbar { background: rgba(18,15,31,.94); border-top-color: var(--line); }
+[data-side="athlete"] nav.tabbar .fab { box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+[data-side="athlete"] .home-head h1 { font-size: clamp(22px, 6.6vw, 30px); }
