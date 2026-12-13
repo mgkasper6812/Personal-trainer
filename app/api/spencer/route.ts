@@ -27,7 +27,7 @@ async function view(rec: SpencerRecord | null, athleteId: string, parent: boolea
     connected: true,
     sheetUrl: rec.sheetUrl,
     scriptConnected: !!rec.scriptUrl,
-    title: rec.block.title, tab: rec.block.tab, start: rec.block.start, startDate: startOf(rec), weeks: rec.block.weeks,
+    title: rec.block.title, tab: rec.block.tab, start: rec.block.start, startDate: startOf(rec), trainDays: rec.days ?? [], weeks: rec.block.weeks,
     days: rec.block.days.map((d) => ({ n: d.n, title: d.title, exercises: d.exercises.map((e) => ({ key: e.key, name: e.name, section: e.section, exerciseId: rec.exerciseIds[e.key] ?? "", weeks: e.weeks.map((w) => w.text) })) })),
     progress: { total: p.total, done: p.done, next: p.next, list: p.list },
     plan: target ? await sessionPlan(athleteId, rec, target.week, target.day) : null,
@@ -94,6 +94,12 @@ export const POST = handle(async (req) => {
   if (b.action === "start") {
     const d = typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : null;
     await saveSpencer(athlete.id, { ...rec, startDate: d, moves: {} });
+    return ok(await view(await getSpencer(athlete.id), athlete.id, true));
+  }
+  if (b.action === "days") {
+    // Dad: the weekdays Spencer set for her sessions (none = let the app pick the best days)
+    const days = Array.isArray(b.days) ? [...new Set((b.days as unknown[]).filter((d): d is number => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6))].sort() : [];
+    await saveSpencer(athlete.id, { ...rec, days });
     return ok(await view(await getSpencer(athlete.id), athlete.id, true));
   }
   if (b.action === "gymDay") {

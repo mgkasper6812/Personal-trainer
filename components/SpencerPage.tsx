@@ -9,7 +9,7 @@ import { ExerciseSheet } from "./ExerciseInfo";
 type Data = {
   athlete: { id: string; name: string };
   connected: boolean;
-  sheetUrl?: string; scriptConnected?: boolean; title?: string; tab?: string; start?: string | null; startDate?: string | null; weeks?: number;
+  sheetUrl?: string; scriptConnected?: boolean; title?: string; tab?: string; start?: string | null; startDate?: string | null; trainDays?: number[]; weeks?: number;
   days?: { n: number; title: string }[];
   progress?: { total: number; done: number; next: { week: number; day: number } | null; list: { week: number; day: number; title: string; done: boolean; how?: "app" | "gym" | "skip" | null }[] };
   plan?: SessionPlan | null;
@@ -209,6 +209,18 @@ function Setup({ d, busy, act }: { d: Data; busy: string; act: (a: string, x?: R
       <h2>Start date</h2>
       <p className="small muted" style={{ marginTop: 0 }}>Nothing is pencilled in before this day. It comes from &ldquo;Date Start&rdquo; on his sheet unless you change it.</p>
       <input type="date" defaultValue={d.startDate ?? ""} onChange={(e) => act("start", { date: e.target.value || null }, "Saving…")} />
+    </section>
+
+    <section className="card">
+      <h2>Training days</h2>
+      <p className="small muted" style={{ marginTop: 0 }}>The days Spencer wants her lifting. His sessions go only on these, in order; a missed day pushes to the next one. None picked = the app chooses around her schedule.</p>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((n, i) => {
+          const on = (d.trainDays ?? []).includes(i);
+          return <button key={n} className={on ? "primary" : ""} aria-pressed={on} disabled={!!busy} style={{ minWidth: 48 }}
+            onClick={() => act("days", { days: on ? (d.trainDays ?? []).filter((x) => x !== i) : [...(d.trainDays ?? []), i] }, "Saving…")}>{n}</button>;
+        })}
+      </div>
     </section>
 
     <section className="card">

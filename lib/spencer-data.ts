@@ -28,6 +28,7 @@ export type SpencerRecord = {
   moves?: Record<string, string>; // "w1d2" → date she/Dad moved it to
   startDate?: string | null; // first day of home sessions (defaults to "Date Start" on his sheet)
   order?: string[]; // custom session order when real life went out of sequence (e.g. ["w1d4","w1d1","w1d2"]); the rest follow in order
+  days?: number[]; // weekdays Spencer set for her sessions (0 = Sun … 6 = Sat); empty/missing = app picks the best days
   covered?: Record<string, Covered>; // sessions done with Spencer at the gym ("skip" is legacy and ignored: sessions are never skipped, they push)
   next: SheetBlock | null; // a newer tab (Block 2) waiting for Week 3 to finish
   loads: Loads;
@@ -202,13 +203,15 @@ export function progress(rec: SpencerRecord) {
  * Pick up the plan at `nextKey` on `date`. `gym` = a day done with Spencer at the gym.
  * Earlier days she hasn't done yet come right after `nextKey`; everything else follows in order.
  */
-export function resumeAt(rec: SpencerRecord, nextKey: string, date: string, gym: { key: string; date: string } | null): SpencerRecord {
+export function resumeAt(rec: SpencerRecord, nextKey: string, date: string, gym: { key: string; date: string } | null, caughtUp = false): SpencerRecord {
   const keys = sessions(rec.block).map((s) => dayKey(s.week, s.day));
   const at = keys.indexOf(nextKey);
   if (at < 0) throw new Error("Not a session in this block");
   const covered: Record<string, Covered> = { ...(rec.covered ?? {}) };
   for (const k of Object.keys(covered)) if (covered[k].how !== "gym") delete covered[k]; // nothing is ever skipped
   if (gym && keys.includes(gym.key) && !rec.done[gym.key]) covered[gym.key] = { date: gym.date, how: "gym" };
+  // caughtUp: Dad says everything before `nextKey` is behind her (done with Spencer), so none of it comes back up
+  if (caughtUp) for (const k of keys.slice(0, at)) if (!rec.done[k] && !covered[k]) covered[k] = { date: null, how: "gym" };
   const earlier = keys.slice(0, at).filter((k) => !rec.done[k] && !covered[k]);
   const begin = startOf(rec);
   return { ...rec, covered, order: [nextKey, ...earlier], moves: { [nextKey]: date }, startDate: begin && begin <= date ? begin : date };
@@ -555,7 +558,10 @@ export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: s
     const doneHere = list.filter((x) => doneDates[x.key] && dates.includes(doneDates[x.key]))
       .map((x) => ({ ...x, date: doneDates[x.key], done: true, moved: false }));
     const begin = startOf(rec);
-    const open = dates.filter((d) => d >= today && (!begin || d >= begin) && !doneHere.some((x) => x.date === d));
+    const fixed7 = rec.days?.length ? new Set(rec.days) : null; // Spencer's set days: sessions go only there (a moved session keeps its day)
+    const movedTo = new Set(Object.values(rec.moves ?? {}));
+    const open = dates.filter((d) => d >= today && (!begin || d >= begin) && !doneHere.some((x) => x.date === d)
+      && (!fixed7 || fixed7.has(new Date(`${d}T12:00:00Z`).getUTCDay()) || movedTo.has(d)));
     const room = Math.max(0, perWeek - doneHere.length);
     const want = queue.slice(0, Math.min(room, open.length));
     // moved sessions keep their day (if it's in this week and still open)
@@ -598,7 +604,8 @@ export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: s
         go(i + 1, k + 1, [...pick, d], score + dayScore(info.get(d)!, info.get(addD(d, 1)), free[i].lower), n);
       }
     };
-    for (let n = free.length; n >= 0; n--) go(0, 0, [], 0, n);
+    if (fixed7) best = { score: 0, pick: freeDates.slice(0, free.length) }; // his days, in order; a missed one pushes to the next
+    else for (let n = free.length; n >= 0; n--) go(0, 0, [], 0, n);
     const placed = [
       ...pinned.map((x) => ({ ...x, date: rec.moves![x.key], done: false, moved: true })),
       ...free.map((x, j) => ({ ...x, date: best.pick[j], done: false, moved: false })).filter((x) => x.date),

@@ -1,4 +1,4 @@
-import { getSpencer, saveSpencer } from "@/lib/spencer-data";
+import { getSpencer, resumeAt, saveSpencer } from "@/lib/spencer-data";
 import { requireUser } from "@/lib/auth";
 import { generateProgram } from "@/lib/coach";
 import { getHealthBio, getProfile, getProgram, listWorkouts, saveProfile, saveProgram } from "@/lib/data";
@@ -34,7 +34,9 @@ export const POST = handle(async (req) => {
     ...(profile.kind === "athlete" ? athleteLines(profile) : [`${profile.goals.join(", ")} · ${profile.daysPerWeek} days/week`]),
     ...(goals.length ? [`Goals: ${goals.map(([k, v]) => `${METRIC_BY_KEY.get(k)!.short} ${v}`).join(", ")}`] : []),
     ...(p.tests ?? []).filter((t) => isDate(t.date)).map((t) => `Logs ${t.name} (${t.date}): ${Object.entries(t.values).map(([k, v]) => `${METRIC_BY_KEY.get(k as MetricKey)?.short ?? k} ${v}`).join(", ")}`),
-    ...(p.spencerPlan ? [`Lines up Spencer's plan: ${[...Object.entries(p.spencerPlan.covered ?? {}).map(([k, c]) => `${k.toUpperCase()} ${c.how === "gym" ? `done with Spencer ${c.date}` : "skipped"}`), ...Object.entries(p.spencerPlan.moves ?? {}).map(([k, d]) => `${k.toUpperCase()} on ${d}`)].join(", ")}, then in order`] : []),
+    ...(p.spencerPlan?.days?.length ? [`Spencer's sessions only on ${p.spencerPlan.days.map((d) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]).join(", ")} — the other days are rest`] : []),
+    ...(p.spencerPlan?.resume ? [`Picks Spencer's plan up at ${p.spencerPlan.resume.next.toUpperCase()} on ${p.spencerPlan.resume.date}${p.spencerPlan.resume.gym ? ` (${p.spencerPlan.resume.gym.key.toUpperCase()} done ${p.spencerPlan.resume.gym.date})` : ""}${p.spencerPlan.resume.caughtUp ? "; everything before it counts as done" : ""}; keeps everything she's logged`] : []),
+    ...(p.spencerPlan && !p.spencerPlan.resume && (p.spencerPlan.covered || p.spencerPlan.moves) ? [`Lines up Spencer's plan: ${[...Object.entries(p.spencerPlan.covered ?? {}).map(([k, c]) => `${k.toUpperCase()} ${c.how === "gym" ? `done with Spencer ${c.date}` : "skipped"}`), ...Object.entries(p.spencerPlan.moves ?? {}).map(([k, d]) => `${k.toUpperCase()} on ${d}`)].join(", ")}, then in order`] : []),
     ...(p.clearRoutines ? ["Removes the app's placeholder routines and the old weekday copies of the trainer's sheet (logged workouts stay)"] : []),
     ...(p.usualWeek ? [`Sets the usual week's ${[...new Set(p.usualWeek.flat().map((x) => x.kind))].join(" & ")} times (keeps anything else already there)`] : []),
     ...(p.buildProgram || !(await getProgram(target.id)) ? [target.role === "athlete" ? "Builds her training program (keeps the trainer's routines)" : "Builds the training program"] : []),
@@ -57,7 +59,17 @@ export const POST = handle(async (req) => {
       const sp = p.spencerPlan, K = /^w\dd\d$/, D = /^\d{4}-\d{2}-\d{2}$/;
       const covered = Object.fromEntries(Object.entries(sp.covered ?? {}).filter(([k, c]) => K.test(k) && c.how === "gym" && (c.date == null || D.test(c.date))));
       const moves = Object.fromEntries(Object.entries(sp.moves ?? {}).filter(([k, d]) => K.test(k) && D.test(d)));
-      await saveSpencer(target.id, { ...rec, covered, moves, order: (sp.order ?? []).filter((k) => K.test(k)), ...(sp.startDate && D.test(sp.startDate) ? { startDate: sp.startDate } : {}) });
+      const days = Array.isArray(sp.days) ? [...new Set(sp.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : null;
+      const r = sp.resume;
+      if (r && K.test(r.next) && D.test(r.date)) {
+        // resume keeps what's already logged and done with Spencer; it only re-points the plan from `next`
+        const gym = r.gym && K.test(r.gym.key) && D.test(r.gym.date) ? r.gym : null;
+        try { await saveSpencer(target.id, { ...resumeAt(rec, r.next, r.date, gym, !!r.caughtUp), ...(days ? { days } : {}) }); } catch (e) { return bad((e as Error).message); }
+      } else if (!sp.covered && !sp.moves && !sp.order) {
+        await saveSpencer(target.id, { ...rec, ...(sp.startDate && D.test(sp.startDate) ? { startDate: sp.startDate } : {}), ...(days ? { days } : {}) }); // just the days: leave the plan's place alone
+      } else {
+        await saveSpencer(target.id, { ...rec, covered, moves, order: (sp.order ?? []).filter((k) => K.test(k)), ...(sp.startDate && D.test(sp.startDate) ? { startDate: sp.startDate } : {}), ...(days ? { days } : {}) });
+      }
     }
   }
   if (p.clearRoutines) {

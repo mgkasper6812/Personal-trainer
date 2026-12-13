@@ -27,7 +27,11 @@ export type SetupPayload = {
   usualWeek?: Block[][]; // Sun..Sat
   tests?: { date: string; name: string; values: Partial<Record<MetricKey, number>>; note?: string }[]; // past test results, logged on their date
   buildProgram?: boolean;
-  spencerPlan?: { order?: string[]; moves?: Record<string, string>; covered?: Record<string, { date: string | null; how: "gym" | "skip" }>; startDate?: string }; // line Spencer's block up with real life
+  spencerPlan?: {
+    order?: string[]; moves?: Record<string, string>; covered?: Record<string, { date: string | null; how: "gym" | "skip" }>; startDate?: string; // line Spencer's block up with real life
+    days?: number[]; // weekdays Spencer set for her sessions (0 = Sun … 6 = Sat)
+    resume?: { next: string; date: string; gym?: { key: string; date: string }; caughtUp?: boolean }; // "she's at Week 2 Day 2 on Monday": keeps what's logged, sets the rest in order from there
+  };
   clearRoutines?: boolean; // remove the app-made routines (and old weekday trainer copies); her logged workouts stay
 };
 
