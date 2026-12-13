@@ -442,38 +442,81 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
     if (started.current) return; started.current = true;
     const cleanup: (() => void)[] = stopAll.current;
     const alive = () => { if (cancelled.current) throw new Error("cancelled"); };
+    let noSmooth = ""; // why the frame-by-frame build wasn't possible, if it wasn't
+    const clipName = (id: string) => { const c = byId.get(id); if (!c) return `Clip ${segs.findIndex((x) => x.clipId === id) + 1}`;
+      const day = c.date ? new Date(`${c.date}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+      return `Clip ${segs.findIndex((x) => x.clipId === id) + 1} (${[clipTitle(c), c.note?.slice(0, 40), day].filter(Boolean).join(", ")})`; };
+    /** Load a clip into a <video> in the preview box; if it won't open, say which clip and why. */
+    async function openVideo(id: string, host: HTMLElement) {
+      const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
+      host.insertBefore(v, host.firstChild); vidsRef.current.push(v);
+      cleanup.push(() => { v.pause(); v.removeAttribute("src"); v.load(); v.remove(); }); // stops its download too
+      const url = `${playSrc(byId.get(id)!)}&proxy=1`;
+      v.src = url;
+      try {
+        await new Promise<void>((res, rej) => {
+          const tm = setTimeout(() => rej(new Error("timeout")), 45000);
+          v.onloadedmetadata = () => { clearTimeout(tm); res(); }; v.onerror = () => { clearTimeout(tm); rej(new Error("error")); };
+        });
+        return v;
+      } catch (e) {
+        const media = v.error ? ["", "loading was stopped", "a network error", "it couldn't be decoded", "the format isn't supported"][v.error.code] ?? `error ${v.error.code}` : (e as Error).message === "timeout" ? "it took too long to load" : "an error";
+        const server = await fetch(url, { headers: { Range: "bytes=0-1" } }).then((r) => `${r.status} ${r.headers.get("content-type") ?? ""}`.trim(), () => "no answer");
+        throw new Error(`Couldn't open ${clipName(id)}: the phone's video player reported ${media} (server: ${server}).`);
+      }
+    }
     const name = text.name.trim() || athlete.name;
     const fileName = (ext: string) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-highlights-${localDate()}.${ext}`;
 
     /** Decode each clip's frames and encode the video with exact timestamps. False if this browser can't (then: live recording). */
     async function buildFrames(): Promise<boolean> {
-      if (typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") return false;
+      if (typeof VideoEncoder === "undefined") { noSmooth = "this browser can't create video files (needs iOS 16.4 or newer)"; return false; }
       let mb: typeof import("mediabunny");
-      try { mb = await import("mediabunny"); } catch { return false; }
-      if (!(await mb.canEncodeVideo("avc", { width: W, height: H, bitrate: mb.QUALITY_HIGH }).catch(() => false))) return false;
+      try { mb = await import("mediabunny"); } catch { noSmooth = "the video tools didn't load"; return false; }
+      if (!(await mb.canEncodeVideo("avc", { width: W, height: H, bitrate: mb.QUALITY_HIGH }).catch(() => false))) { noSmooth = "this browser can't create an MP4 at 1080×1920"; return false; }
 
-      // open every clip (only the parts that are read get downloaded)
+      // Each clip gives frames one of two ways: decoded directly (fast), or — for a clip the decoder can't read,
+      // e.g. some iPhone formats — from Safari's own video player, one exact frame at a time (slower, just as smooth).
+      type Frames = (ts: number[]) => AsyncGenerator<{ canvas: CanvasImageSource; w: number; h: number } | null>;
       const ids = [...new Set(segs.map((s) => s.clipId))];
-      const opened: (() => void)[] = [];
       let got = 0;
       setStatus(`Getting the clips ready (0 of ${ids.length})…`);
-      const tracks = await Promise.all(ids.map(async (id) => {
-        const input = new mb.Input({ source: new mb.UrlSource(`${playSrc(byId.get(id)!)}&proxy=1`), formats: mb.ALL_FORMATS });
-        opened.push(() => input.dispose());
-        const tr = await input.getPrimaryVideoTrack().catch(() => null);
-        if (!tr || !(await tr.canDecode().catch(() => false))) return null;
-        const turned = tr.rotation % 180 !== 0;
-        const w = turned ? tr.displayHeight : tr.displayWidth, h = turned ? tr.displayWidth : tr.displayHeight;
-        const sink = new mb.CanvasSink(tr, { width: Math.min(w, w > h ? 1920 : 1080), poolSize: 3 });
-        const first = await tr.getFirstTimestamp();
-        got++; setStatus(`Getting the clips ready (${got} of ${ids.length})…`);
-        return [id, { sink, first }] as const;
+      const host = stage.current!;
+      const sources = await Promise.all(ids.map(async (id): Promise<readonly [string, Frames]> => {
+        const url = `${playSrc(byId.get(id)!)}&proxy=1`;
+        const done = (f: Frames) => { got++; setStatus(`Getting the clips ready (${got} of ${ids.length})…`); return [id, f] as const; };
+        if (typeof VideoDecoder !== "undefined") {
+          const input = new mb.Input({ source: new mb.UrlSource(url), formats: mb.ALL_FORMATS });
+          try {
+            const tr = await input.getPrimaryVideoTrack();
+            if (tr && (await tr.canDecode())) {
+              cleanup.push(() => input.dispose());
+              const turned = tr.rotation % 180 !== 0;
+              const w = turned ? tr.displayHeight : tr.displayWidth, h = turned ? tr.displayWidth : tr.displayHeight;
+              const sink = new mb.CanvasSink(tr, { width: Math.min(w, w > h ? 1920 : 1080), poolSize: 3 });
+              const first = await tr.getFirstTimestamp();
+              return done(async function* (ts) {
+                for await (const wc of sink.canvasesAtTimestamps(ts.map((t) => first + t))) yield wc ? { canvas: wc.canvas, w: wc.canvas.width, h: wc.canvas.height } : null;
+              });
+            }
+          } catch { /* fall through to the video player */ }
+          input.dispose();
+        }
+        const v = await openVideo(id, host);
+        const seek = (t: number) => new Promise<void>((res, rej) => {
+          if (Math.abs(v.currentTime - t) < 0.0005 && v.readyState >= 2) return res();
+          const ok = () => { clearTimeout(tm); v.removeEventListener("seeked", ok); res(); };
+          const tm = setTimeout(() => { v.removeEventListener("seeked", ok); rej(new Error(`${clipName(id)} stopped loading partway. Check the connection and try again.`)); }, 20000);
+          v.addEventListener("seeked", ok); v.currentTime = t;
+        });
+        return done(async function* (ts) {
+          // aim a hair past each frame's start: landing exactly on a boundary can show the previous frame
+          for (const t of ts) { alive(); await seek(t + 0.002); yield { canvas: v, w: v.videoWidth || 1080, h: v.videoHeight || 1920 }; }
+        });
       }));
-      if (tracks.some((t) => !t)) { opened.forEach((f) => f()); return false; } // a clip this browser can't decode
       setFrameByFrame(true);
-      cleanup.push(...opened);
       alive();
-      const byClip = new Map(tracks.map((t) => t!));
+      const byClip = new Map(sources);
 
       const c = cv.current!; c.width = W; c.height = H;
       const g = c.getContext("2d")!;
@@ -505,14 +548,14 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
         await still(OPEN_SEC);
       }
       for (const s of segs) {
-        const { sink, first } = byClip.get(s.clipId)!;
+        const frames = byClip.get(s.clipId)!;
         const rate = s.slowMo ? 0.5 : 1;
         const count = Math.max(1, Math.round(((s.end - s.start) / rate) * FPS));
         // the source moment for each output frame (slow-mo: half as far per frame)
-        const ts = Array.from({ length: count }, (_, k) => first + s.start + (k / FPS) * rate);
+        const ts = Array.from({ length: count }, (_, k) => s.start + (k / FPS) * rate);
         let last: { canvas: CanvasImageSource; w: number; h: number } | null = null;
-        for await (const wc of sink.canvasesAtTimestamps(ts)) {
-          if (wc) last = { canvas: wc.canvas, w: wc.canvas.width, h: wc.canvas.height };
+        for await (const fr of frames(ts)) {
+          if (fr) last = fr;
           if (last) drawVideo(g, last.canvas, last.w, last.h); else { g.fillStyle = "#000"; g.fillRect(0, 0, W, H); }
           drawOverlays(g, text.labels ? s.label : "", corner);
           await put();
@@ -561,14 +604,7 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
         let got = 0;
         setStatus(`Getting the clips ready (0 of ${ids.length})…`);
         await Promise.all(ids.map(async (id) => {
-          const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
-          host.insertBefore(v, host.firstChild); vidsRef.current.push(v);
-          cleanup.push(() => { v.pause(); v.removeAttribute("src"); v.load(); v.remove(); }); // stops its download too
-          v.src = `${playSrc(byId.get(id)!)}&proxy=1`;
-          await new Promise<void>((res, rej) => {
-            const tm = setTimeout(() => rej(new Error("One of the clips is taking too long to load. Check the connection and try again.")), 45000);
-            v.onloadedmetadata = () => { clearTimeout(tm); res(); }; v.onerror = () => { clearTimeout(tm); rej(new Error("Couldn't open one of the clips.")); };
-          });
+          const v = await openVideo(id, host);
           vids.set(id, v);
           const first = segs.find((x) => x.clipId === id)!;
           await ready(v, first.start, first.end);
@@ -658,7 +694,7 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
         const type = mime.split(";")[0];
         const file = new File(chunks, fileName(type.includes("mp4") ? "mp4" : "webm"), { type });
         setOut({ file, url: URL.createObjectURL(file) }); setPct(100); setStatus("Done");
-      } catch (e) { if (!cancelled.current) setErr((e as Error).message); }
+      } catch (e) { if (!cancelled.current) setErr((e as Error).message + (noSmooth ? ` (The smooth way wasn't available: ${noSmooth}.)` : "")); }
       finally { if (!cancelled.current) cleanup.forEach((f) => { try { f(); } catch {} }); }
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
