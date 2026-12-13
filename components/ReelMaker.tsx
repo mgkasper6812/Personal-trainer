@@ -352,6 +352,8 @@ function TrimView({ s, c, n, count, set, go, close }: { s: Seg; c: Clip; n: numb
 
 // ---------- rendering (on the phone: canvas → MediaRecorder) ----------
 
+const STALLED = "The clips stopped playing on this phone, so the video couldn't finish. If Low Power Mode is on, turn it off, keep this screen open (don't lock the phone), and try again.";
+
 function pickMime() {
   const types = ["video/mp4;codecs=avc1.42E01E", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
   return types.find((t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t)) ?? "";
@@ -421,6 +423,10 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
   segs: Seg[]; byId: Map<string, Clip>; athlete: Athlete; text: Text; caption: string; q: string; total: number; onBack: () => void; onSaved: () => void;
 }) {
   const cv = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const vidsRef = useRef<HTMLVideoElement[]>([]);
+  const go = useRef<(() => void) | null>(null);
+  const [armed, setArmed] = useState(false); // clips ready, waiting for the tap that lets Safari play them
   const [status, setStatus] = useState("Getting the clips…");
   const [pct, setPct] = useState(0);
   const [out, setOut] = useState<{ file: File; url: string } | null>(null);
@@ -445,7 +451,8 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
         // files: the phone only fetches the seconds the cut uses. All clips get ready at the same time.
         const ids = [...new Set(segs.map((s) => s.clipId))];
         const vids = new Map<string, HTMLVideoElement>();
-        const host = document.createElement("div"); host.className = "reel-host"; document.body.appendChild(host); cleanup.push(() => host.remove());
+        // the clips play inside the preview box (under the drawing): iPhone Safari won't play a video it can't see
+        const host = stage.current!;
         const seekTo = (v: HTMLVideoElement, t: number) => new Promise<void>((res) => {
           if (Math.abs(v.currentTime - t) < 0.02 && v.readyState >= 2) return res();
           const done = () => { v.removeEventListener("seeked", done); clearTimeout(tm); res(); };
@@ -462,8 +469,9 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
         let got = 0;
         setStatus(`Getting the clips ready (0 of ${ids.length})…`);
         await Promise.all(ids.map(async (id) => {
-          const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; host.appendChild(v);
-          cleanup.push(() => { v.pause(); v.removeAttribute("src"); v.load(); }); // stops its download too
+          const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
+          host.insertBefore(v, host.firstChild); vidsRef.current.push(v);
+          cleanup.push(() => { v.pause(); v.removeAttribute("src"); v.load(); v.remove(); }); // stops its download too
           v.src = `${playSrc(byId.get(id)!)}&proxy=1`;
           await new Promise<void>((res, rej) => {
             const tm = setTimeout(() => rej(new Error("One of the clips is taking too long to load. Check the connection and try again.")), 45000);
@@ -474,6 +482,14 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
           await ready(v, first.start, first.end);
           got++; setStatus(`Getting the clips ready (${got} of ${ids.length})…`);
         }));
+        alive();
+
+        // Safari only lets a page play videos started by a tap, so wait for one (see start())
+        setStatus("Clips ready.");
+        await new Promise<void>((res) => { go.current = res; setArmed(true); });
+        alive();
+        // the tap nudged each clip, so put them back at their first start
+        await Promise.all(ids.map((id) => { const f = segs.find((x) => x.clipId === id)!; return seekTo(vids.get(id)!, f.start); }));
 
         const c = cv.current!; c.width = W; c.height = H;
         const g = c.getContext("2d")!;
@@ -524,11 +540,17 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
           v.addEventListener("waiting", onWait); v.addEventListener("playing", onGo);
           scene = () => { drawVideo(g, v); drawOverlays(g, text.labels ? s.label : "", corner); };
           v.playbackRate = s.slowMo ? 0.5 : 1;
-          await v.play().catch(() => {});
-          const t0 = performance.now();
-          await new Promise<void>((res) => {
-            const limit = 30000 + (s.end - s.start) * 2000;
-            const check = () => { if (v.currentTime >= s.end || v.ended || v.paused || performance.now() - t0 > limit || cancelled.current) res(); else requestAnimationFrame(check); };
+          const playing = await Promise.race([v.play().then(() => true, () => false), hold(12).then(() => false)]);
+          if (!playing && !cancelled.current) throw new Error(STALLED);
+          // stop with a message (instead of waiting forever) if the clip stops moving
+          let lastT = v.currentTime, lastMove = performance.now();
+          await new Promise<void>((res, rej) => {
+            const check = () => {
+              if (v.currentTime >= s.end || v.ended || cancelled.current) return res();
+              if (v.currentTime !== lastT) { lastT = v.currentTime; lastMove = performance.now(); }
+              else if (performance.now() - lastMove > 20000 || (v.paused && performance.now() - lastMove > 2000)) return rej(new Error(STALLED));
+              requestAnimationFrame(check);
+            };
             check();
           });
           v.pause(); v.removeEventListener("waiting", onWait); v.removeEventListener("playing", onGo); onGo();
@@ -550,6 +572,13 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the tap: start every clip once (then pause), which tells Safari this page may play them
+  function start() {
+    for (const v of vidsRef.current) { const p = v.play(); if (p) p.then(() => v.pause(), () => {}); else v.pause(); }
+    setArmed(false); setStatus("Making the video — keep this screen open…");
+    go.current?.();
+  }
+
   async function save() {
     if (!out) return;
     setSaving(true); setErr("");
@@ -570,9 +599,14 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
       <button className="link" onClick={out || err ? onBack : cancel}>{out || err ? "‹ Back to the cut" : "‹ Stop and go back to the cut"}</button>
       <h1 style={{ margin: "6px 0 10px" }}>{out ? "Your video" : "Making it…"}</h1>
       {!out && <>
-        <canvas ref={cv} className="reel-canvas" />
-        <div className="upload-bar" style={{ marginTop: 10 }}><div style={{ width: `${Math.max(3, pct)}%` }} /></div>
-        <p className="small muted">{status} It takes about as long as the video ({Math.round(total)} s).</p>
+        <div ref={stage} className="reel-stage"><canvas ref={cv} /></div>
+        {armed ? (<>
+          <button className="wide primary" style={{ marginTop: 12 }} onClick={start}>Start making the video</button>
+          <p className="small muted">Clips ready. It takes about as long as the video ({Math.round(total)} s) — keep this screen open.</p>
+        </>) : (<>
+          <div className="upload-bar" style={{ marginTop: 10 }}><div style={{ width: `${Math.max(3, pct)}%` }} /></div>
+          <p className="small muted">{status} It takes about as long as the video ({Math.round(total)} s).</p>
+        </>)}
       </>}
       {out && <>
         <video className="reel-canvas" src={out.url} controls playsInline />
