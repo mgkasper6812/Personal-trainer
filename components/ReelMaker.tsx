@@ -42,6 +42,7 @@ export default function ReelMaker({ athleteId, preselect = [] }: { athleteId?: s
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [adding, setAdding] = useState<string | null>(null);
+  const [full, setFull] = useState<number | null>(null); // which clip is open full screen
   const lib = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -111,8 +112,14 @@ export default function ReelMaker({ athleteId, preselect = [] }: { athleteId?: s
         if (!c) return null;
         const set = (p: Partial<Seg>) => setSegs((x) => x.map((y, j) => (j === i ? { ...y, ...p } : y)));
         const move = (d: -1 | 1) => setSegs((x) => { const n = [...x]; const j = i + d; if (j < 0 || j >= n.length) return x; [n[i], n[j]] = [n[j], n[i]]; return n; });
-        return <SegCard key={`${s.clipId}-${i}`} s={s} c={c} n={i + 1} last={i === segs.length - 1} set={set} move={move} remove={() => setSegs((x) => x.filter((_, j) => j !== i))} />;
+        return <SegCard key={`${s.clipId}-${i}`} s={s} c={c} n={i + 1} last={i === segs.length - 1} set={set} move={move} remove={() => setSegs((x) => x.filter((_, j) => j !== i))} open={() => setFull(i)} />;
       })}
+      {full != null && segs[full] && byId.get(segs[full].clipId) && (
+        <TrimView key={full} s={segs[full]} c={byId.get(segs[full].clipId)!} n={full + 1} count={segs.length}
+          set={(p) => setSegs((x) => x.map((y, j) => (j === full ? { ...y, ...p } : y)))}
+          go={(d) => setFull((f) => (f == null ? f : Math.min(segs.length - 1, Math.max(0, f + d))))}
+          close={() => setFull(null)} />
+      )}
 
       <section className="card">
         <h2>Words on the video</h2>
@@ -169,7 +176,7 @@ export default function ReelMaker({ athleteId, preselect = [] }: { athleteId?: s
   );
 }
 
-function SegCard({ s, c, n, last, set, move, remove }: { s: Seg; c: Clip; n: number; last: boolean; set: (p: Partial<Seg>) => void; move: (d: -1 | 1) => void; remove: () => void }) {
+function SegCard({ s, c, n, last, set, move, remove, open }: { s: Seg; c: Clip; n: number; last: boolean; set: (p: Partial<Seg>) => void; move: (d: -1 | 1) => void; remove: () => void; open: () => void }) {
   const v = useRef<HTMLVideoElement>(null);
   const d = c.duration ?? Math.max(s.end, 4);
   const preview = () => {
@@ -179,13 +186,14 @@ function SegCard({ s, c, n, last, set, move, remove }: { s: Seg; c: Clip; n: num
   return (
     <section className="card reel-seg">
       <div className="reel-seg-top">
-        <video ref={v} src={playSrc(c)} poster={posterSrc(c)} muted playsInline preload="metadata" onClick={preview}
+        <video ref={v} src={playSrc(c)} poster={posterSrc(c)} muted playsInline preload="metadata" onClick={open}
           onTimeUpdate={(e) => { if (e.currentTarget.currentTime >= s.end) { e.currentTarget.pause(); e.currentTarget.currentTime = s.start; } }}
           onLoadedMetadata={(e) => { e.currentTarget.currentTime = s.start; }} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="row between"><b>{n}. {clipTitle(c)}</b><span className="small muted">{fmtT(s.end - s.start)}{s.slowMo ? " · slow" : ""}</span></div>
           <input className="note-input" aria-label="Label on the video" value={s.label} onChange={(e) => set({ label: e.target.value })} />
           <div className="row" style={{ gap: 6, marginTop: 6 }}>
+            <button className="chip on" onClick={open}>⤢ Full screen</button>
             <button className="chip" onClick={preview}>▶ Preview</button>
             <button className={`chip ${s.slowMo ? "on" : ""}`} onClick={() => set({ slowMo: !s.slowMo })}>Slow-mo</button>
           </div>
@@ -201,6 +209,112 @@ function SegCard({ s, c, n, last, set, move, remove }: { s: Seg; c: Clip; n: num
         <button className="link small danger-text" onClick={remove}>Remove</button>
       </div>
     </section>
+  );
+}
+
+/**
+ * One clip full screen: watch it big, drag the start and end handles on the timeline
+ * (the video shows the exact frame while you drag), nudge by a tenth of a second, or
+ * pause where you want and tap "Start here" / "End here". The trimmed part loops.
+ */
+function TrimView({ s, c, n, count, set, go, close }: { s: Seg; c: Clip; n: number; count: number; set: (p: Partial<Seg>) => void; go: (d: -1 | 1) => void; close: () => void }) {
+  const v = useRef<HTMLVideoElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const drag = useRef<"start" | "end" | "head" | null>(null);
+  const seg = useRef(s); seg.current = s;
+  const [dur, setDur] = useState(c.duration ?? Math.max(s.end, 4));
+  const [now, setNow] = useState(s.start);
+  const [playing, setPlaying] = useState(false);
+  const MIN = 0.3;
+
+  // lock the page behind while open; Escape closes, arrows move between clips
+  useEffect(() => {
+    const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); else if (e.key === "ArrowLeft") go(-1); else if (e.key === "ArrowRight") go(1); else if (e.key === " ") { e.preventDefault(); toggle(); } };
+    window.addEventListener("keydown", key);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", key); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const seek = (t: number) => { const el = v.current; if (!el) return; el.currentTime = t; setNow(t); };
+  const play = () => {
+    const el = v.current; if (!el) return;
+    const { start, end, slowMo } = seg.current;
+    if (el.currentTime < start || el.currentTime >= end - 0.05) el.currentTime = start;
+    el.playbackRate = slowMo ? 0.5 : 1; el.play().catch(() => {});
+  };
+  const pause = () => v.current?.pause();
+  const toggle = () => (v.current && !v.current.paused ? pause() : play());
+
+  const setStart = (t: number) => { const x = Math.max(0, Math.min(t, seg.current.end - MIN)); set({ start: x }); seek(x); };
+  const setEnd = (t: number) => { const x = Math.min(dur, Math.max(t, seg.current.start + MIN)); set({ end: x }); seek(x); };
+
+  const timeAt = (clientX: number) => {
+    const r = bar.current!.getBoundingClientRect();
+    return Math.max(0, Math.min(dur, ((clientX - r.left) / r.width) * dur));
+  };
+  const onDown = (e: React.PointerEvent) => {
+    const r = bar.current!.getBoundingClientRect();
+    const px = (t: number) => r.left + (t / dur) * r.width;
+    const ds = Math.abs(e.clientX - px(s.start)), de = Math.abs(e.clientX - px(s.end));
+    drag.current = Math.min(ds, de) < 28 ? (ds <= de ? "start" : "end") : "head";
+    pause();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    onMove(e);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    if (!drag.current) return;
+    const t = timeAt(e.clientX);
+    if (drag.current === "start") setStart(t); else if (drag.current === "end") setEnd(t); else seek(t);
+  };
+  const onUp = () => { drag.current = null; };
+
+  const pct = (t: number) => `${(t / dur) * 100}%`;
+  return (
+    <div className="trim-full" role="dialog" aria-label={`Trim clip ${n}`}>
+      <div className="trim-top">
+        <button className="link" disabled={n === 1} onClick={() => go(-1)}>‹ Prev</button>
+        <div className="trim-title"><b>Clip {n} of {count}</b><span className="small muted">{clipTitle(c)}</span></div>
+        <button className="link" disabled={n === count} onClick={() => go(1)}>Next ›</button>
+      </div>
+      <div className="trim-stage" onClick={toggle}>
+        <video ref={v} src={playSrc(c)} poster={posterSrc(c)} muted playsInline preload="auto"
+          onLoadedMetadata={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d > 0) setDur(d); e.currentTarget.currentTime = s.start; }}
+          onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+          onTimeUpdate={(e) => {
+            const el = e.currentTarget; setNow(el.currentTime);
+            if (!el.paused && el.currentTime >= seg.current.end) el.currentTime = seg.current.start; // loop the trimmed part
+          }} />
+        {!playing && <span className="trim-play" aria-hidden>▶</span>}
+      </div>
+      <div className="trim-controls">
+        <div className="row between small"><span>Start <b>{fmtT(s.start)}</b></span><span className="muted">{fmtT(now)}</span><span>End <b>{fmtT(s.end)}</b></span></div>
+        <div ref={bar} className="trim-bar" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+          <div className="trim-dim" style={{ left: 0, width: pct(s.start) }} />
+          <div className="trim-sel" style={{ left: pct(s.start), width: pct(s.end - s.start) }} />
+          <div className="trim-dim" style={{ left: pct(s.end), right: 0 }} />
+          <div className="trim-handle" style={{ left: pct(s.start) }} aria-label="Start" />
+          <div className="trim-handle" style={{ left: pct(s.end) }} aria-label="End" />
+          <div className="trim-head" style={{ left: pct(now) }} />
+        </div>
+        <div className="trim-nudge">
+          <span className="small muted">Start</span>
+          <button className="chip" onClick={() => setStart(s.start - 0.1)}>−0.1s</button>
+          <button className="chip" onClick={() => setStart(s.start + 0.1)}>+0.1s</button>
+          <button className="chip on" onClick={() => setStart(now)}>Start here</button>
+        </div>
+        <div className="trim-nudge">
+          <span className="small muted">End</span>
+          <button className="chip" onClick={() => setEnd(s.end - 0.1)}>−0.1s</button>
+          <button className="chip" onClick={() => setEnd(s.end + 0.1)}>+0.1s</button>
+          <button className="chip on" onClick={() => setEnd(now)}>End here</button>
+        </div>
+        <div className="row" style={{ gap: 8, marginTop: 10 }}>
+          <button className="wide" onClick={toggle}>{playing ? "❚❚ Pause" : `▶ Play ${fmtT(s.end - s.start)}`}</button>
+          <button className={`chip ${s.slowMo ? "on" : ""}`} onClick={() => { set({ slowMo: !s.slowMo }); if (v.current) v.current.playbackRate = s.slowMo ? 1 : 0.5; }}>Slow-mo</button>
+          <button className="primary" onClick={close}>Done</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
