@@ -17,6 +17,9 @@ const W = 1080, H = 1920, FPS = 30;
 const OPEN_SEC = 2.2, CLOSE_SEC = 3;
 const MAX_CLIPS = 10;
 const TEXT_KEY = "ft-reel-text";
+const CUT_KEY = "ft-reel-cut"; // the cut in progress, so closing the app doesn't lose the trims
+type SavedCut = { pick: string[]; segs: Seg[]; caption: string; at: number };
+const ago = (ms: number) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} days ago`; };
 
 const fmtT = (t: number) => `${t.toFixed(1)}s`;
 const heightTxt = (i?: number | null) => (i ? `${Math.floor(i / 12)}'${i % 12}"` : "");
@@ -44,6 +47,16 @@ export default function ReelMaker({ athleteId, preselect = [] }: { athleteId?: s
   const [adding, setAdding] = useState<string | null>(null);
   const [full, setFull] = useState<number | null>(null); // which clip is open full screen
   const scrollBack = useRef(0);
+  const cutKey = `${CUT_KEY}:${athleteId ?? "me"}`;
+  const [savedCut, setSavedCut] = useState<SavedCut | null>(null);
+  useEffect(() => { try { const c = JSON.parse(localStorage.getItem(cutKey) ?? "null"); if (c?.segs?.length) setSavedCut(c); } catch {} }, [cutKey]);
+  // keep the cut saved on the phone while working on it
+  useEffect(() => {
+    if (step === "pick" || !segs.length) return;
+    const cut: SavedCut = { pick, segs, caption, at: Date.now() };
+    setSavedCut(cut);
+    try { localStorage.setItem(cutKey, JSON.stringify(cut)); } catch {}
+  }, [segs, caption, step]); // eslint-disable-line react-hooks/exhaustive-deps
   const lib = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -160,6 +173,20 @@ export default function ReelMaker({ athleteId, preselect = [] }: { athleteId?: s
       <div className="row" style={{ gap: 8, margin: "10px 0" }}>
         <button className="wide" disabled={!!adding} onClick={() => lib.current?.click()}>{adding ?? "+ Add videos from Photos"}</button>
       </div>
+      {savedCut && (() => {
+        const live = savedCut.segs.filter((x) => byId.has(x.clipId));
+        if (!live.length) return null;
+        return (
+          <section className="card" style={{ margin: "10px 0" }}>
+            <b>Your last cut</b>
+            <p className="small muted" style={{ margin: "4px 0 8px" }}>{live.length} clip{live.length === 1 ? "" : "s"}, trimmed · saved {ago(savedCut.at)}</p>
+            <div className="row" style={{ gap: 8 }}>
+              <button className="primary" onClick={() => { setPick(savedCut.pick.filter((id) => byId.has(id))); setSegs(live); setCaption(savedCut.caption); setStep("edit"); }}>Pick up where you left off</button>
+              <button className="link small" onClick={() => { try { localStorage.removeItem(cutKey); } catch {} setSavedCut(null); }}>Start over</button>
+            </div>
+          </section>
+        );
+      })()}
       <input ref={lib} type="file" accept="video/*" multiple hidden onChange={(e) => { addFromPhotos(e.target.files); e.target.value = ""; }} />
       {data.storage && <p className="error">{data.storage}</p>}
       {!clips.length && <p className="muted">No clips yet — record some in a workout or practice, or add them from Photos.</p>}
