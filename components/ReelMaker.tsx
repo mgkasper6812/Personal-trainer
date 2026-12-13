@@ -43,6 +43,7 @@ export default function ReelMaker({ athleteId, preselect = [] }: { athleteId?: s
   const [err, setErr] = useState("");
   const [adding, setAdding] = useState<string | null>(null);
   const [full, setFull] = useState<number | null>(null); // which clip is open full screen
+  const scrollBack = useRef(0);
   const lib = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -102,6 +103,16 @@ export default function ReelMaker({ athleteId, preselect = [] }: { athleteId?: s
 
   if (step === "render") return <Render segs={segs} byId={byId} athlete={athlete} text={text} caption={caption} q={q} total={total} onBack={() => setStep("edit")} onSaved={load} />;
 
+  // one clip full screen: shown on its own (no other videos on the page — iPhone Safari can go black with several)
+  const fs = full != null ? segs[full] : undefined;
+  const fc = fs && byId.get(fs.clipId);
+  if (step === "edit" && full != null && fs && fc) return (
+    <TrimView key={full} s={fs} c={fc} n={full + 1} count={segs.length}
+      set={(p) => setSegs((x) => x.map((y, j) => (j === full ? { ...y, ...p } : y)))}
+      go={(d) => setFull((f) => (f == null ? f : Math.min(segs.length - 1, Math.max(0, f + d))))}
+      close={() => { setFull(null); requestAnimationFrame(() => window.scrollTo(0, scrollBack.current)); }} />
+  );
+
   if (step === "edit") return (
     <main>
       <button className="link" onClick={() => setStep("pick")}>‹ Clips</button>
@@ -112,14 +123,8 @@ export default function ReelMaker({ athleteId, preselect = [] }: { athleteId?: s
         if (!c) return null;
         const set = (p: Partial<Seg>) => setSegs((x) => x.map((y, j) => (j === i ? { ...y, ...p } : y)));
         const move = (d: -1 | 1) => setSegs((x) => { const n = [...x]; const j = i + d; if (j < 0 || j >= n.length) return x; [n[i], n[j]] = [n[j], n[i]]; return n; });
-        return <SegCard key={`${s.clipId}-${i}`} s={s} c={c} n={i + 1} last={i === segs.length - 1} set={set} move={move} remove={() => setSegs((x) => x.filter((_, j) => j !== i))} open={() => setFull(i)} />;
+        return <SegCard key={`${s.clipId}-${i}`} s={s} c={c} n={i + 1} last={i === segs.length - 1} set={set} move={move} remove={() => setSegs((x) => x.filter((_, j) => j !== i))} open={() => { scrollBack.current = window.scrollY; setFull(i); }} />;
       })}
-      {full != null && segs[full] && byId.get(segs[full].clipId) && (
-        <TrimView key={full} s={segs[full]} c={byId.get(segs[full].clipId)!} n={full + 1} count={segs.length}
-          set={(p) => setSegs((x) => x.map((y, j) => (j === full ? { ...y, ...p } : y)))}
-          go={(d) => setFull((f) => (f == null ? f : Math.min(segs.length - 1, Math.max(0, f + d))))}
-          close={() => setFull(null)} />
-      )}
 
       <section className="card">
         <h2>Words on the video</h2>
@@ -277,7 +282,7 @@ function TrimView({ s, c, n, count, set, go, close }: { s: Seg; c: Clip; n: numb
         <button className="link" disabled={n === count} onClick={() => go(1)}>Next ›</button>
       </div>
       <div className="trim-stage" onClick={toggle}>
-        <video ref={v} src={playSrc(c)} poster={posterSrc(c)} muted playsInline preload="auto"
+        <video ref={v} src={playSrc(c)} poster={posterSrc(c)} muted playsInline preload="metadata"
           onLoadedMetadata={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d > 0) setDur(d); e.currentTarget.currentTime = s.start; }}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
           onTimeUpdate={(e) => {
