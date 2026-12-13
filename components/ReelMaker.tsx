@@ -382,8 +382,7 @@ function drawCard(g: CanvasRenderingContext2D, lines: { t: string; size: number;
     g.fillStyle = `rgba(255,255,255,${l.alpha ?? 1})`; g.fillText(l.t, W / 2, y); y += l.size + gap;
   }
 }
-function drawVideo(g: CanvasRenderingContext2D, v: HTMLVideoElement) {
-  const vw = v.videoWidth || 1080, vh = v.videoHeight || 1920;
+function drawVideo(g: CanvasRenderingContext2D, v: CanvasImageSource, vw: number, vh: number) {
   g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
   const cover = Math.max(W / vw, H / vh);
   if (vw > vh) {
@@ -426,6 +425,7 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
   const stage = useRef<HTMLDivElement>(null);
   const vidsRef = useRef<HTMLVideoElement[]>([]);
   const go = useRef<(() => void) | null>(null);
+  const [frameByFrame, setFrameByFrame] = useState(false);
   const [armed, setArmed] = useState(false); // clips ready, waiting for the tap that lets Safari play them
   const [status, setStatus] = useState("Getting the clips…");
   const [pct, setPct] = useState(0);
@@ -442,11 +442,103 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
     if (started.current) return; started.current = true;
     const cleanup: (() => void)[] = stopAll.current;
     const alive = () => { if (cancelled.current) throw new Error("cancelled"); };
+    const name = text.name.trim() || athlete.name;
+    const fileName = (ext: string) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-highlights-${localDate()}.${ext}`;
+
+    /** Decode each clip's frames and encode the video with exact timestamps. False if this browser can't (then: live recording). */
+    async function buildFrames(): Promise<boolean> {
+      if (typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") return false;
+      let mb: typeof import("mediabunny");
+      try { mb = await import("mediabunny"); } catch { return false; }
+      if (!(await mb.canEncodeVideo("avc", { width: W, height: H, bitrate: mb.QUALITY_HIGH }).catch(() => false))) return false;
+
+      // open every clip (only the parts that are read get downloaded)
+      const ids = [...new Set(segs.map((s) => s.clipId))];
+      const opened: (() => void)[] = [];
+      let got = 0;
+      setStatus(`Getting the clips ready (0 of ${ids.length})…`);
+      const tracks = await Promise.all(ids.map(async (id) => {
+        const input = new mb.Input({ source: new mb.UrlSource(`${playSrc(byId.get(id)!)}&proxy=1`), formats: mb.ALL_FORMATS });
+        opened.push(() => input.dispose());
+        const tr = await input.getPrimaryVideoTrack().catch(() => null);
+        if (!tr || !(await tr.canDecode().catch(() => false))) return null;
+        const turned = tr.rotation % 180 !== 0;
+        const w = turned ? tr.displayHeight : tr.displayWidth, h = turned ? tr.displayWidth : tr.displayHeight;
+        const sink = new mb.CanvasSink(tr, { width: Math.min(w, w > h ? 1920 : 1080), poolSize: 3 });
+        const first = await tr.getFirstTimestamp();
+        got++; setStatus(`Getting the clips ready (${got} of ${ids.length})…`);
+        return [id, { sink, first }] as const;
+      }));
+      if (tracks.some((t) => !t)) { opened.forEach((f) => f()); return false; } // a clip this browser can't decode
+      setFrameByFrame(true);
+      cleanup.push(...opened);
+      alive();
+      const byClip = new Map(tracks.map((t) => t!));
+
+      const c = cv.current!; c.width = W; c.height = H;
+      const g = c.getContext("2d")!;
+      const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
+      const src = new mb.CanvasSource(c, { codec: "avc", bitrate: mb.QUALITY_HIGH, keyFrameInterval: 2 });
+      output.addVideoTrack(src, { frameRate: FPS });
+      await output.start();
+      cleanup.push(() => { if (output.state === "started") output.cancel().catch(() => {}); });
+
+      const corner = text.corner ? cornerTag(athlete, name) : "";
+      const r = athlete.recruiting ?? {};
+      const hg = text.heightGpa ? [heightTxt(r.heightIn), r.gpa ? `${r.gpa} GPA` : ""].filter(Boolean).join("  ·  ") : "";
+      const totalFrames = Math.max(1, Math.round(total * FPS));
+      let n = 0;
+      const put = async () => {
+        alive();
+        await src.add(n / FPS, 1 / FPS); n++;
+        if (n % 6 === 0) { setPct(Math.min(99, (n / totalFrames) * 100)); setStatus(`Building the video… ${Math.round(n / FPS)} of ${Math.round(total)} s`); }
+      };
+      const still = async (sec: number) => { for (let k = Math.round(sec * FPS); k > 0; k--) await put(); };
+
+      setStatus("Building the video…");
+      if (text.opening) {
+        drawCard(g, [
+          { t: name, size: 120 }, { t: classLine(athlete), size: 48, weight: 600, alpha: 0.92 },
+          ...(text.teams && teamsLine(athlete) ? [{ t: teamsLine(athlete), size: 40, weight: 500, alpha: 0.85 }] : []),
+          ...(hg ? [{ t: hg, size: 40, weight: 500, alpha: 0.85 }] : []),
+        ]);
+        await still(OPEN_SEC);
+      }
+      for (const s of segs) {
+        const { sink, first } = byClip.get(s.clipId)!;
+        const rate = s.slowMo ? 0.5 : 1;
+        const count = Math.max(1, Math.round(((s.end - s.start) / rate) * FPS));
+        // the source moment for each output frame (slow-mo: half as far per frame)
+        const ts = Array.from({ length: count }, (_, k) => first + s.start + (k / FPS) * rate);
+        let last: { canvas: CanvasImageSource; w: number; h: number } | null = null;
+        for await (const wc of sink.canvasesAtTimestamps(ts)) {
+          if (wc) last = { canvas: wc.canvas, w: wc.canvas.width, h: wc.canvas.height };
+          if (last) drawVideo(g, last.canvas, last.w, last.h); else { g.fillStyle = "#000"; g.fillRect(0, 0, W, H); }
+          drawOverlays(g, text.labels ? s.label : "", corner);
+          await put();
+        }
+      }
+      if (text.closing) {
+        const lines = text.closingText.split("\n").map((l) => l.trim()).filter(Boolean);
+        drawCard(g, lines.map((t, i) => (i === 0 ? { t, size: 96 } : { t, size: 44, weight: 600, alpha: 0.9 })));
+        await still(CLOSE_SEC);
+      }
+      alive();
+      setStatus("Finishing…");
+      await output.finalize();
+      const file = new File([(output.target as InstanceType<typeof mb.BufferTarget>).buffer!], fileName("mp4"), { type: "video/mp4" });
+      setOut({ file, url: URL.createObjectURL(file) }); setPct(100); setStatus("Done");
+      return true;
+    }
+
     (async () => {
       try {
+        await Promise.all(["700 120px 'Space Grotesk'", "600 40px Inter", "700 48px Inter"].map((f) => document.fonts.load(f).catch(() => {})));
+        // Build it frame by frame where the browser can (smooth whatever the phone's speed); otherwise record it live.
+        if (await buildFrames()) return;
+        alive();
         const mime = pickMime();
         if (!mime) throw new Error("This browser can't make videos. Use Safari on the iPhone or Chrome on a computer.");
-        await Promise.all(["700 120px 'Space Grotesk'", "600 40px Inter", "700 48px Inter"].map((f) => document.fonts.load(f).catch(() => {})));
         // Stream each clip from our own server (same origin, so frames can be drawn) instead of downloading whole
         // files: the phone only fetches the seconds the cut uses. All clips get ready at the same time.
         const ids = [...new Set(segs.map((s) => s.clipId))];
@@ -497,7 +589,6 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
         let raf = 0; const loop = () => { scene(); raf = requestAnimationFrame(loop); }; loop();
         cleanup.push(() => cancelAnimationFrame(raf));
 
-        const name = text.name.trim() || athlete.name;
         const corner = text.corner ? cornerTag(athlete, name) : "";
         const r = athlete.recruiting ?? {};
         const hg = text.heightGpa ? [heightTxt(r.heightIn), r.gpa ? `${r.gpa} GPA` : ""].filter(Boolean).join("  ·  ") : "";
@@ -520,7 +611,7 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
           ...(text.teams && teamsLine(athlete) ? [{ t: teamsLine(athlete), size: 40, weight: 500, alpha: 0.85 }] : []),
           ...(hg ? [{ t: hg, size: 40, weight: 500, alpha: 0.85 }] : []),
         ]);
-        else { const v0 = vids.get(segs[0].clipId)!; scene = () => { drawVideo(g, v0); drawOverlays(g, text.labels ? segs[0].label : "", corner); }; }
+        else { const v0 = vids.get(segs[0].clipId)!; scene = () => { drawVideo(g, v0, v0.videoWidth || 1080, v0.videoHeight || 1920); drawOverlays(g, text.labels ? segs[0].label : "", corner); }; }
         scene();
         rec.start(500);
         if (text.opening) { await hold(OPEN_SEC); tick(OPEN_SEC); }
@@ -538,7 +629,7 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
           const onWait = () => { try { if (rec.state === "recording") rec.pause(); } catch {} };
           const onGo = () => { try { if (rec.state === "paused") rec.resume(); } catch {} };
           v.addEventListener("waiting", onWait); v.addEventListener("playing", onGo);
-          scene = () => { drawVideo(g, v); drawOverlays(g, text.labels ? s.label : "", corner); };
+          scene = () => { drawVideo(g, v, v.videoWidth || 1080, v.videoHeight || 1920); drawOverlays(g, text.labels ? s.label : "", corner); };
           v.playbackRate = s.slowMo ? 0.5 : 1;
           const playing = await Promise.race([v.play().then(() => true, () => false), hold(12).then(() => false)]);
           if (!playing && !cancelled.current) throw new Error(STALLED);
@@ -565,7 +656,7 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
         rec.stop(); await stopped;
         stream.getTracks().forEach((t) => t.stop());
         const type = mime.split(";")[0];
-        const file = new File(chunks, `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-highlights-${localDate()}.${type.includes("mp4") ? "mp4" : "webm"}`, { type });
+        const file = new File(chunks, fileName(type.includes("mp4") ? "mp4" : "webm"), { type });
         setOut({ file, url: URL.createObjectURL(file) }); setPct(100); setStatus("Done");
       } catch (e) { if (!cancelled.current) setErr((e as Error).message); }
       finally { if (!cancelled.current) cleanup.forEach((f) => { try { f(); } catch {} }); }
@@ -605,7 +696,7 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
           <p className="small muted">Clips ready. It takes about as long as the video ({Math.round(total)} s) — keep this screen open.</p>
         </>) : (<>
           <div className="upload-bar" style={{ marginTop: 10 }}><div style={{ width: `${Math.max(3, pct)}%` }} /></div>
-          <p className="small muted">{status} It takes about as long as the video ({Math.round(total)} s).</p>
+          <p className="small muted">{status} {frameByFrame ? "Every frame is built one at a time, so it stays smooth — keep this screen open." : `It takes about as long as the video (${Math.round(total)} s).`}</p>
         </>)}
       </>}
       {out && <>
