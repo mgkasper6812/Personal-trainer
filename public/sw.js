@@ -8,7 +8,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(data.title || "Family Trainer", {
     body: data.body || "",
     tag: data.tag,
-    icon: "/icon.svg",
+    icon: "/icon-192.png",
     badge: "/icon.svg",
     data: { url: data.url || "/today" },
   }));
