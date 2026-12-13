@@ -401,10 +401,14 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
   const [saved, setSaved] = useState<Clip | null>(null);
   const [saving, setSaving] = useState(false);
   const started = useRef(false);
+  const stopAll = useRef<(() => void)[]>([]); // runs on cancel
+  const cancelled = useRef(false);
+  const cancel = () => { cancelled.current = true; stopAll.current.forEach((f) => { try { f(); } catch {} }); onBack(); };
 
   useEffect(() => {
     if (started.current) return; started.current = true;
-    const cleanup: (() => void)[] = [];
+    const cleanup: (() => void)[] = stopAll.current;
+    const alive = () => { if (cancelled.current) throw new Error("cancelled"); };
     (async () => {
       try {
         const mime = pickMime();
@@ -426,12 +430,13 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
           const want = Math.min(end, Number.isFinite(v.duration) ? v.duration : end) - 0.15;
           const ok = () => { const b = v.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= start + 0.15 && b.end(i) >= want) return true; return false; };
           const t0 = performance.now();
-          while (!ok() && !(v.readyState >= 3 && performance.now() - t0 > 8000) && performance.now() - t0 < 20000) await new Promise((r) => setTimeout(r, 200));
+          while (!ok() && !(v.readyState >= 3 && performance.now() - t0 > 8000) && performance.now() - t0 < 20000 && !cancelled.current) await new Promise((r) => setTimeout(r, 200));
         };
         let got = 0;
         setStatus(`Getting the clips ready (0 of ${ids.length})…`);
         await Promise.all(ids.map(async (id) => {
           const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; host.appendChild(v);
+          cleanup.push(() => { v.pause(); v.removeAttribute("src"); v.load(); }); // stops its download too
           v.src = `${playSrc(byId.get(id)!)}&proxy=1`;
           await new Promise<void>((res, rej) => {
             const tm = setTimeout(() => rej(new Error("One of the clips is taking too long to load. Check the connection and try again.")), 45000);
@@ -455,7 +460,9 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
         const hg = text.heightGpa ? [heightTxt(r.heightIn), r.gpa ? `${r.gpa} GPA` : ""].filter(Boolean).join("  ·  ") : "";
 
         const stream = c.captureStream(FPS);
+        alive();
         const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+        cleanup.push(() => { if (rec.state !== "inactive") rec.stop(); stream.getTracks().forEach((t) => t.stop()); });
         const chunks: Blob[] = [];
         rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
         const stopped = new Promise<void>((res) => { rec.onstop = () => res(); });
@@ -476,6 +483,7 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
         if (text.opening) { await hold(OPEN_SEC); tick(OPEN_SEC); }
 
         for (let i = 0; i < segs.length; i++) {
+          alive();
           const s = segs[i]; const v = vids.get(s.clipId)!;
           if (Math.abs(v.currentTime - s.start) > 0.02) {
             // seeking mid-video: pause the recording so the wait doesn't show as a frozen frame
@@ -493,7 +501,7 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
           const t0 = performance.now();
           await new Promise<void>((res) => {
             const limit = 30000 + (s.end - s.start) * 2000;
-            const check = () => { if (v.currentTime >= s.end || v.ended || v.paused || performance.now() - t0 > limit) res(); else requestAnimationFrame(check); };
+            const check = () => { if (v.currentTime >= s.end || v.ended || v.paused || performance.now() - t0 > limit || cancelled.current) res(); else requestAnimationFrame(check); };
             check();
           });
           v.pause(); v.removeEventListener("waiting", onWait); v.removeEventListener("playing", onGo); onGo();
@@ -504,13 +512,14 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
           scene = () => drawCard(g, lines.map((t, i) => (i === 0 ? { t, size: 96 } : { t, size: 44, weight: 600, alpha: 0.9 })));
           await hold(CLOSE_SEC); tick(CLOSE_SEC);
         }
+        alive();
         rec.stop(); await stopped;
         stream.getTracks().forEach((t) => t.stop());
         const type = mime.split(";")[0];
         const file = new File(chunks, `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-highlights-${localDate()}.${type.includes("mp4") ? "mp4" : "webm"}`, { type });
         setOut({ file, url: URL.createObjectURL(file) }); setPct(100); setStatus("Done");
-      } catch (e) { setErr((e as Error).message); }
-      finally { cleanup.forEach((f) => f()); }
+      } catch (e) { if (!cancelled.current) setErr((e as Error).message); }
+      finally { if (!cancelled.current) cleanup.forEach((f) => { try { f(); } catch {} }); }
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -531,7 +540,7 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
 
   return (
     <main>
-      <button className="link" onClick={onBack} disabled={!out && !err}>‹ Back to the cut</button>
+      <button className="link" onClick={out || err ? onBack : cancel}>{out || err ? "‹ Back to the cut" : "‹ Stop and go back to the cut"}</button>
       <h1 style={{ margin: "6px 0 10px" }}>{out ? "Your video" : "Making it…"}</h1>
       {!out && <>
         <canvas ref={cv} className="reel-canvas" />
