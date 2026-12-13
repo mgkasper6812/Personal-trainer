@@ -7,6 +7,7 @@ import { addDays, mondayOf } from "./dates";
 import { getReview } from "./review";
 import { middayNote } from "./nudges";
 import { normalizeEvening } from "./evening";
+import { getWaterLog, getWaterSettings, paceOz, waterGoal, waterTotal } from "./water";
 import type { User } from "./types";
 
 export type PushPrefs = {
@@ -15,6 +16,7 @@ export type PushPrefs = {
   morning: { on: boolean; time: string };
   midday?: { on: boolean; time: string };
   evening: { on: boolean; time: string | null }; // null = 15 min before TV
+  water?: { on: boolean }; // reminders at 10:30, 2:00 and 5:00 — only when you're behind pace
 };
 
 // VAPID keys are generated once and kept in the database, so there's nothing to configure.
@@ -95,6 +97,18 @@ export async function eveningMessage(user: User, date: string) {
   return { title: "Tonight's plan", body: parts.join(" "), url: "/today", tag: `evening-${date}` };
 }
 
+const WATER_TIMES = [10 * 60 + 30, 14 * 60, 17 * 60];
+/** A water reminder, only if you're at least a glass behind where you'd want to be by now. */
+export async function waterMessage(user: User, date: string, minutes: number) {
+  const [log, s, { goalOz }] = await Promise.all([getWaterLog(user.id, date), getWaterSettings(user.id), waterGoal(user.id)]);
+  const oz = waterTotal(log);
+  const behind = paceOz(goalOz, minutes) - oz;
+  if (oz >= goalOz || behind < s.cupOz) return null;
+  const left = goalOz - oz;
+  const glasses = Math.ceil(left / s.cupOz);
+  return { title: "Water check 💧", body: `${oz} of ${goalOz} oz so far — ${behind} oz behind pace. Drink a ${s.cupOz} oz glass now; ${glasses} to go today. Tap to log it.`, url: "/today", tag: `water-${date}` };
+}
+
 /** Called every ~15 min: send anything due (once per person, per kind, per day; skip if more than 2 h late). */
 export async function dispatch(now = new Date()) {
   const results: string[] = [];
@@ -110,6 +124,15 @@ export async function dispatch(now = new Date()) {
     if (prefs.evening.on && profile?.kind === "adult") {
       const at = prefs.evening.time ? toMin(prefs.evening.time) : Math.max(0, toMin(profile.tvTime) - 15);
       due.push({ kind: "evening", at });
+    }
+    if (prefs.water?.on ?? true) {
+      const slot = WATER_TIMES.findIndex((t) => minutes >= t && minutes <= t + 90);
+      const key = `pushsent:${user.id}:water${slot}:${date}`;
+      if (slot >= 0 && !(await db().get(key))) {
+        await db().set(key, true);
+        const msg = await waterMessage(user, date, minutes).catch((e) => { console.warn("water push failed", e); return null; });
+        if (msg) results.push(`${user.name}:water:${await send(user.id, msg)}`);
+      }
     }
     for (const d of due) {
       if (minutes < d.at || minutes > d.at + 120) continue;
