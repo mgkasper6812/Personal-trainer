@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   description: "AI coaching for Dad's weight loss and Maicie's softball off-season",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Trainer", statusBarStyle: "black-translucent" },
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }], apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }] },
 };
 
 export const viewport: Viewport = {
