@@ -19,6 +19,7 @@ import type { ChatLine } from "@/lib/chat";
 import { ExerciseSheet } from "./ExerciseInfo";
 import { rxParts } from "@/lib/rx";
 import TonightCard from "./TonightCard";
+import WaterCard, { paceNow, useWater, waterStatus } from "./WaterCard";
 import { fmtTime, LOCATION_SHORT, sessionTitle, type Block, type Session } from "@/lib/schedule";
 import { blockText } from "./ScheduleEditor";
 import { PlayerCard, usePlayerCard } from "./Numbers";
@@ -51,7 +52,7 @@ const STATUS = { green: "Ready", yellow: "Adjusted", red: "Recovery" } as const;
 const EVENING: Record<string, string> = { plan: "As planned", bit: "Snacked a bit", off: "Off plan" };
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening"; };
 
-type RowId = "checkin" | "workout" | "gym" | "practice" | "food" | "tonight";
+type RowId = "checkin" | "workout" | "gym" | "practice" | "food" | "water" | "tonight";
 
 export default function Today({ viewUser }: { viewUser: string | null }) {
   const [date, setDate] = useState(localDate());
@@ -81,6 +82,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   const adult = d?.profileKind === "adult";
   const review = useReview(date, !!d?.hasProgram && self && isToday);
   const food = useFoodView(date, viewUser, !!d && adult);
+  const water = useWater(date, viewUser, !!d?.hasProgram);
   const card = usePlayerCard(viewUser, !!d && d.profileKind === "athlete");
   useEffect(() => {
     if (!d || !self || !isToday) { setCoach(null); return; }
@@ -132,6 +134,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   const gymToday = d.dayBlocks.find((b) => b.kind === "trainer") ?? null;
   const hasWorkout = (!!d.routine && !preStart) || !!sp;
   const fs = foodStatus(food[0]);
+  const ws = waterStatus(water.w);
   const hour = new Date().getHours();
   const practiceLeft = d.practice.filter((p) => p.status !== "done");
   let next: RowId | "done" | null = null;
@@ -139,9 +142,11 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
     if (self && !d.checkIn && !ciSkip) next = "checkin";
     else if (hasWorkout && !workoutDone) next = "workout";
     else if (practiceLeft.length) next = "practice";
+    else if (self && water.w && ws.state !== "done" && paceNow(water.w.goalOz) - water.w.oz >= water.w.cupOz) next = "water";
     else if (adult && d.tonight && hour >= 16 && (!d.evening || !d.walked)) next = "tonight";
     else if (adult && food[0] && fs.state !== "done") next = "food";
     else if (adult && d.tonight && (!d.evening || !d.walked)) next = "tonight";
+    else if (self && water.w && ws.state !== "done") next = "water";
     else next = "done";
   } else if (hasWorkout && !workoutDone) next = "workout";
 
@@ -152,6 +157,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   const body: Record<RowId, React.ReactNode> = {
     checkin: d.checkIn ? <CheckInSummary c={d.checkIn} r={r ?? null} athlete={!adult} onEdit={self ? () => setSheet(true) : undefined} /> : <p className="muted small" style={{ margin: 0 }}>No check-in yet.</p>,
     workout: planCard, food: foodCard, tonight: tonightCard,
+    water: <WaterCard water={water} self={self} />,
     gym: gymToday ? (
       <div>
         <RecordButton athleteId={self ? undefined : d.user.id} link={{ kind: "workout", date, note: gymToday.label || "Gym with Spencer", sessionId: `gym:${date}` }} label="Record a clip" />
@@ -170,6 +176,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
     ...(d.practice.length ? [{ id: "practice" as const, title: withDad, state: (practiceLeft.length ? "todo" : "done") as Row["state"],
       value: d.practice.map((p) => `${fmtTime(p.start)} · ${LOCATION_SHORT[p.location]}`).join(", ") }] : []),
     ...(adult ? [{ id: "food" as const, title: "Food", value: food[0] ? fs.text : "…", state: fs.state }] : []),
+    { id: "water", title: "Water", value: ws.text, state: ws.state },
     ...(d.tonight ? [{ id: "tonight" as const, title: "Tonight", state: (d.evening && d.walked ? "done" : d.evening || d.walked ? "part" : "todo") as Row["state"],
       value: [d.walked && "Walked", d.evening ? EVENING[d.evening] ?? "Logged" : null].filter(Boolean).join(" · ") || (d.dinner ? d.dinner.title : "No dinner planned") }] : []),
   ];
@@ -180,6 +187,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
     ...(workoutDone ? {} : { workout: { label: "Log today's workout as already done", run: () => (sp ? startPlanWorkout(sp, date) : startWorkout(hasWorkout ? d.routine : null, date, !!d.program?.weekInfo?.deload, true)) } }),
     ...(practiceLeft[0] ? { practice: { label: "Open today's practice", run: () => { window.location.href = `/week?session=${practiceLeft[0].id}${adult ? `&athlete=${practiceLeft[0].athleteId}` : ""}`; } } } : {}),
     ...(adult && isToday ? { food: { label: "Log food", run: () => openLog("food") } } : {}),
+    ...(water.w ? { water: { label: `Add a ${water.w.cupOz} oz glass of water`, run: () => water.add(water.w!.cupOz) } } : {}),
     ...(d.tonight ? { tonight: { label: d.walked ? "Undo walk after dinner" : "Mark walk after dinner done", run: () => logWalk(!d.walked) } } : {}),
   };
   const tap = (id: RowId) => {
@@ -204,6 +212,11 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
         {adult && food[0] && (
           <button className="status-chip" onClick={() => { setOpen("food"); setTimeout(() => document.getElementById("row-food")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}>
             <b>{food[0].totals.protein}</b><span>/{food[0].targets.proteinG} g protein</span>
+          </button>
+        )}
+        {water.w && (
+          <button className="status-chip water-chip" onClick={() => { setOpen("water"); setTimeout(() => document.getElementById("row-water")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}>
+            <b>{water.w.oz}</b><span>/{water.w.goalOz} oz water</span>
           </button>
         )}
         {d.practiceWeek && (self || !adult) && (
@@ -245,10 +258,11 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
       {next === "practice" && <section className="hero"><div className="eyebrow hero-eyebrow">{withDad}</div><PracticeCard list={practiceLeft} self={self} athlete={!adult} date={date} hero /></section>}
       {next === "tonight" && tonightCard}
       {next === "food" && foodCard}
+      {next === "water" && <WaterCard water={water} self={self} hero />}
       {next === "done" && (
         <section className="hero">
           <h2 className="hero-title">All done today ✓</h2>
-          <p className="small muted" style={{ margin: 0 }}>{workoutDone ? `${d.workoutsToday.map((w) => w.name).join(" + ")} logged. ` : ""}{adult && food[0] ? `${food[0].totals.protein} g protein. ` : ""}Rest up — tomorrow builds on today.</p>
+          <p className="small muted" style={{ margin: 0 }}>{workoutDone ? `${d.workoutsToday.map((w) => w.name).join(" + ")} logged. ` : ""}{adult && food[0] ? `${food[0].totals.protein} g protein. ` : ""}{water.w ? `${water.w.oz} oz water. ` : ""}Rest up — tomorrow builds on today.</p>
         </section>
       )}
 

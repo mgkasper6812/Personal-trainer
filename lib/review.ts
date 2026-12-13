@@ -3,6 +3,7 @@ import {
   getCheckIn, getEvening, getFoodLog, getHabitLog, walkedOn, getProfile, getProgram, getWeights, listWorkouts,
 } from "./data";
 import { db } from "./db";
+import { getWaterLog, waterGoal, waterTotal } from "./water";
 import { addDays, mondayOf, weekdayName } from "./dates";
 import { coachSystem } from "./prompts";
 import { DailyReview } from "./schemas";
@@ -48,6 +49,8 @@ async function gather(user: User, day: string) {
     weekSoFar: { workoutDays: new Set(workouts.filter((w) => weekDays.includes(w.date)).map((w) => w.date)).size, plannedDays: weekDays.filter((d) => { const s = p?.schedule.find((x) => x.dayOfWeek === new Date(`${d}T12:00:00Z`).getUTCDay()); return !!s?.routineKey; }).length },
   };
   if (!athlete) data.walkedAfterDinner = walkedOn(habitLog);
+  const water = await getWaterLog(user.id, day);
+  data.water = water.length ? { oz: waterTotal(water), goalOz: (await waterGoal(user.id)).goalOz } : "not logged";
   if (!athlete) {
     const t = p?.nutrition;
     const w7 = weights.filter((w) => w.date <= day).slice(-14);
@@ -58,7 +61,7 @@ async function gather(user: User, day: string) {
     data.evening = evening === "plan" ? "on plan" : evening === "bit" ? "snacked a bit" : evening === "off" ? "off plan" : "not logged";
     data.weight = { yesterday: weights.find((w) => w.date === day)?.lb ?? "not logged", recent: w7.map((w) => `${w.date.slice(5)} ${w.lb}`) };
   }
-  const logged = !!(food.length || checkIn || done.length || habitLog.length || evening || weights.some((w) => w.date === day));
+  const logged = !!(water.length || food.length || checkIn || done.length || habitLog.length || evening || weights.some((w) => w.date === day));
   return { data, athlete, logged };
 }
 

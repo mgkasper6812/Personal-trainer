@@ -2,6 +2,7 @@ import { ask, mockMode } from "./coach";
 import { postCoachMessage } from "./chat";
 import { walkedOn, getCheckIn, getFoodLog, getHabitLog, getProfile, getProgram, getWorkout, listWorkouts } from "./data";
 import { db } from "./db";
+import { getWaterLog, waterGoal, waterTotal } from "./water";
 import { weekdayName } from "./dates";
 import { getExercise } from "./exercises";
 import { coachSystem } from "./prompts";
@@ -33,6 +34,7 @@ export async function middayNote(user: User, date: string, localTime: string) {
     checkIn: checkIn ? { sleep: checkIn.sleepHours, energy: checkIn.energy, soreness: checkIn.soreness, pain: checkIn.pain } : "not done",
   };
   if (!athlete) data.walkedAfterDinner = walkedOn(habits);
+  data.waterSoFar = { oz: waterTotal(await getWaterLog(user.id, date)), goalOz: (await waterGoal(user.id)).goalOz };
   if (!athlete) {
     const n = rec.program.nutrition;
     data.foodSoFar = { calories: food.reduce((a, e) => a + (e.calories ?? 0), 0), protein: food.reduce((a, e) => a + e.grams, 0), meals: [...new Set(food.map((e) => e.meal))], targets: { calories: n?.calories, protein: n?.proteinG } };

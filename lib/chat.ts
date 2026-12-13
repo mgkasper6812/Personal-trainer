@@ -5,6 +5,7 @@ import {
   getRecipe, getWeights, getYesterdayCheckIn, listRecipes, getWorkout, listWorkouts, saveMealPlan, saveProgram, saveProteinLog,
 } from "./data";
 import { db } from "./db";
+import { getWaterLog, waterGoal, waterTotal } from "./water";
 import { addDays, isDate, mondayOf, weekdayName } from "./dates";
 import { EXERCISES, getExercise } from "./exercises";
 import { coachSystem } from "./prompts";
@@ -173,6 +174,7 @@ async function context(user: User, date: string) {
     readiness: readiness ? { status: readiness.status, reasons: readiness.reasons } : null,
     recentWorkouts: workouts.slice(0, 5).map((w) => `${w.date} ${w.name} (${w.sets} sets${w.prs ? `, ${w.prs} PR` : ""}${w.watch ? ", has heart-rate data" : ", no heart-rate data"})`),
     ...(user.role === "parent" ? { walkedAfterDinnerToday: walkedOn(habitLog) } : {}),
+    waterToday: { oz: waterTotal(await getWaterLog(user.id, date)), goalOz: (await waterGoal(user.id)).goalOz },
     profile,
   };
   try {

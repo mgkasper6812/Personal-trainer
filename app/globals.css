@@ -957,3 +957,18 @@ label.reel-range { flex-direction: row; align-items: center; }
 .trim-nudge > span { width: 40px; flex: none; }
 .trim-nudge > .chip.on { margin-left: auto; }
 .trim-controls .wide { flex: 1; }
+
+/* ---- Water ---- */
+.water-add { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.water-add button { min-height: 48px; padding: 0 4px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.water-add button.primary { background: var(--accent2); color: #fff; border-color: transparent; }
+.water-bars { margin-top: 14px; }
+.wb-track { position: relative; height: 48px; display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; align-items: end; }
+.wb-track i { display: block; border-radius: 4px 4px 2px 2px; background: color-mix(in srgb, var(--accent2) 35%, transparent); }
+.wb-track i.hit { background: var(--accent2); }
+.wb-track i.sel { outline: 2px solid var(--text); outline-offset: 1px; }
+.wb-goal { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--muted); pointer-events: none; }
+.wb-days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; margin-top: 4px; }
+.wb-days span { text-align: center; font-size: 10px; color: var(--muted); }
+.wb-days span.sel { color: var(--text); font-weight: 700; }
+.status-chip.water-chip b { color: var(--accent2); }
