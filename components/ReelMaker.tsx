@@ -410,25 +410,38 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
         const mime = pickMime();
         if (!mime) throw new Error("This browser can't make videos. Use Safari on the iPhone or Chrome on a computer.");
         await Promise.all(["700 120px 'Space Grotesk'", "600 40px Inter", "700 48px Inter"].map((f) => document.fonts.load(f).catch(() => {})));
-        // load each clip once, as a local copy (so frames can be drawn and seeking is instant)
+        // Stream each clip from our own server (same origin, so frames can be drawn) instead of downloading whole
+        // files: the phone only fetches the seconds the cut uses. All clips get ready at the same time.
         const ids = [...new Set(segs.map((s) => s.clipId))];
         const vids = new Map<string, HTMLVideoElement>();
         const host = document.createElement("div"); host.className = "reel-host"; document.body.appendChild(host); cleanup.push(() => host.remove());
-        for (let i = 0; i < ids.length; i++) {
-          setStatus(`Getting clip ${i + 1} of ${ids.length}…`);
-          const r = await fetch(`${playSrc(byId.get(ids[i])!)}&proxy=1`);
-          if (!r.ok) throw new Error("Couldn't load one of the clips.");
-          const url = URL.createObjectURL(await r.blob()); cleanup.push(() => URL.revokeObjectURL(url));
-          const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url; host.appendChild(v);
-          await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error("Couldn't open one of the clips.")); v.load(); });
-          vids.set(ids[i], v);
-        }
         const seekTo = (v: HTMLVideoElement, t: number) => new Promise<void>((res) => {
-          if (Math.abs(v.currentTime - t) < 0.02) return res();
-          const done = () => { v.removeEventListener("seeked", done); res(); };
-          v.addEventListener("seeked", done); v.currentTime = t; setTimeout(done, 2500);
+          if (Math.abs(v.currentTime - t) < 0.02 && v.readyState >= 2) return res();
+          const done = () => { v.removeEventListener("seeked", done); clearTimeout(tm); res(); };
+          v.addEventListener("seeked", done); v.currentTime = t; const tm = setTimeout(done, 15000);
         });
-        await seekTo(vids.get(segs[0].clipId)!, segs[0].start);
+        // seek to the segment and wait until its seconds are buffered (or enough to start, after a while)
+        const ready = async (v: HTMLVideoElement, start: number, end: number) => {
+          await seekTo(v, start);
+          const want = Math.min(end, Number.isFinite(v.duration) ? v.duration : end) - 0.15;
+          const ok = () => { const b = v.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= start + 0.15 && b.end(i) >= want) return true; return false; };
+          const t0 = performance.now();
+          while (!ok() && !(v.readyState >= 3 && performance.now() - t0 > 8000) && performance.now() - t0 < 20000) await new Promise((r) => setTimeout(r, 200));
+        };
+        let got = 0;
+        setStatus(`Getting the clips ready (0 of ${ids.length})…`);
+        await Promise.all(ids.map(async (id) => {
+          const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; host.appendChild(v);
+          v.src = `${playSrc(byId.get(id)!)}&proxy=1`;
+          await new Promise<void>((res, rej) => {
+            const tm = setTimeout(() => rej(new Error("One of the clips is taking too long to load. Check the connection and try again.")), 45000);
+            v.onloadedmetadata = () => { clearTimeout(tm); res(); }; v.onerror = () => { clearTimeout(tm); rej(new Error("Couldn't open one of the clips.")); };
+          });
+          vids.set(id, v);
+          const first = segs.find((x) => x.clipId === id)!;
+          await ready(v, first.start, first.end);
+          got++; setStatus(`Getting the clips ready (${got} of ${ids.length})…`);
+        }));
 
         const c = cv.current!; c.width = W; c.height = H;
         const g = c.getContext("2d")!;
@@ -467,22 +480,24 @@ function Render({ segs, byId, athlete, text, caption, q, total, onBack, onSaved 
           if (Math.abs(v.currentTime - s.start) > 0.02) {
             // seeking mid-video: pause the recording so the wait doesn't show as a frozen frame
             try { rec.pause(); } catch {}
-            await seekTo(v, s.start);
+            await ready(v, s.start, s.end);
             try { rec.resume(); } catch {}
           }
+          // if the stream has to catch up mid-clip, pause the recording rather than record a frozen frame
+          const onWait = () => { try { if (rec.state === "recording") rec.pause(); } catch {} };
+          const onGo = () => { try { if (rec.state === "paused") rec.resume(); } catch {} };
+          v.addEventListener("waiting", onWait); v.addEventListener("playing", onGo);
           scene = () => { drawVideo(g, v); drawOverlays(g, text.labels ? s.label : "", corner); };
           v.playbackRate = s.slowMo ? 0.5 : 1;
           await v.play().catch(() => {});
           const t0 = performance.now();
           await new Promise<void>((res) => {
-            const check = () => { if (v.currentTime >= s.end || v.ended || v.paused || performance.now() - t0 > 30000) res(); else requestAnimationFrame(check); };
+            const limit = 30000 + (s.end - s.start) * 2000;
+            const check = () => { if (v.currentTime >= s.end || v.ended || v.paused || performance.now() - t0 > limit) res(); else requestAnimationFrame(check); };
             check();
           });
-          v.pause();
+          v.pause(); v.removeEventListener("waiting", onWait); v.removeEventListener("playing", onGo); onGo();
           tick((s.end - s.start) * (s.slowMo ? 2 : 1));
-          // get the next clip ready while this one still shows
-          const nx = segs[i + 1];
-          if (nx && nx.clipId !== s.clipId) await seekTo(vids.get(nx.clipId)!, nx.start);
         }
         if (text.closing) {
           const lines = text.closingText.split("\n").map((l) => l.trim()).filter(Boolean);
