@@ -55,7 +55,7 @@ button.link { border: 0; background: none; color: var(--accent); padding: 4px 0;
 .bubble.coach { background: var(--card); border: 1px solid var(--line); align-self: flex-start; border-bottom-left-radius: 4px; }
 .bubble.me { background: var(--accent); color: var(--accent-ink); align-self: flex-end; border-bottom-right-radius: 4px; }
 .composer { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 72px); display: flex; gap: 8px; padding-top: 10px; background: var(--bg); }
-nav.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--nav); border-top: 1px solid var(--line);
+nav.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; transform: translateZ(0); -webkit-transform: translateZ(0); background: var(--nav); border-top: 1px solid var(--line);
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; padding: 8px 8px calc(env(safe-area-inset-bottom) + 8px); }
 nav.tabbar a { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 600; padding: 4px 0; }
 nav.tabbar a.on { color: var(--accent); }
@@ -538,7 +538,7 @@ label.file-btn { flex-direction: row; color: var(--text); font-size: 15px; }
 [data-side="athlete"] .card, [data-side="athlete"] .hero, [data-side="athlete"] .today-list, [data-side="athlete"] .wday,
 [data-side="athlete"] .practice-card { box-shadow: none; border-color: transparent; }
 [data-side="athlete"] .sheet-backdrop { background: rgba(17,24,39,.35); }
-[data-side="athlete"] .tabbar { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top-color: var(--line); }
+[data-side="athlete"] .tabbar { border-top-color: var(--line); } /* no backdrop blur: on iPhone it makes the fixed bar draw mid-screen while scrolling */
 [data-side="athlete"] .heat i.half, [data-side="athlete"] i.key.half { background: #CDBEF7; }
 [data-side="athlete"] .wchip.k-school { color: #1D4ED8; border-color: #C7D7FE; background: #EEF3FF; }
 [data-side="athlete"] .wchip.k-work { color: #B45309; border-color: #FBD9A8; background: #FFF6EA; }
@@ -879,7 +879,7 @@ label.reel-range { flex-direction: row; align-items: center; }
 [data-side="athlete"] .wk7 > div.on .dots i:first-child, [data-side="athlete"] .wk7 > button.on .dots i:first-child { outline: 2px solid var(--text); outline-offset: 1px; }
 [data-side="athlete"] .at-list { padding: 10px 14px 4px; }
 [data-side="athlete"] .at-row { padding: 8px 0; }
-[data-side="athlete"] nav.tabbar { background: rgba(255,255,255,.96); }
+[data-side="athlete"] nav.tabbar { background: #FFFFFF; }
 [data-side="athlete"] nav.tabbar .fab { width: 42px; height: 42px; margin-top: 0; box-shadow: 0 4px 12px rgba(109,74,224,.3); }
 [data-side="athlete"] nav.tabbar .fab svg { width: 22px; height: 22px; }
 [data-side="athlete"] input, [data-side="athlete"] textarea, [data-side="athlete"] select { background: #fff; }
@@ -914,7 +914,7 @@ label.reel-range { flex-direction: row; align-items: center; }
 [data-side="athlete"] .act-ic.k-video { background: #1A2340; color: #93B4FF; }
 [data-side="athlete"] .heat i.half, [data-side="athlete"] i.key.half { background: #4A3C8A; }
 [data-side="athlete"] .sheet-backdrop { background: rgba(0,0,0,.55); }
-[data-side="athlete"] nav.tabbar { background: rgba(18,15,31,.94); border-top-color: var(--line); }
+[data-side="athlete"] nav.tabbar { background: #120F1F; border-top-color: var(--line); }
 [data-side="athlete"] nav.tabbar .fab { box-shadow: 0 4px 14px rgba(0,0,0,.4); }
 [data-side="athlete"] .home-head h1 { font-size: clamp(22px, 6.6vw, 30px); }
 /* motivation: Road to D1 */
