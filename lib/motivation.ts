@@ -83,7 +83,7 @@ export async function motivationPush(user: User, date: string, minutes: number):
             `${s.title} today. Log every set: Spencer tracks your progress from the sheet.`,
             `Today's work: ${s.title}.${g ? ` ${gapLine(g)}` : ""} Spencer sees it all once you log it.`,
           ], date)
-        : `Practice with Dad today${s.start ? ` at ${s.start}` : ""}.${g ? ` ${gapLine(g)}` : ""} Record a rep or two.`;
+        : `Practice today${s.start ? ` at ${s.start}` : ""}.${g ? ` ${gapLine(g)}` : ""} Record a rep or two.`;
       msg = { title: pick(["Let's go 💜", "Game plan", "Today's work"], date), body, url: s.href ?? "/today", tag: `session-${date}` };
     }
   }

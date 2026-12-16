@@ -58,7 +58,7 @@ export async function activityLog(aid: string, from: string, to: string): Promis
   // practices with Dad she rated without logging a workout
   for (let m = mondayOf(from); m <= to; m = addDays(m, 7)) for (const s of await getSessions(aid, m)) {
     if (s.date < from || s.date > to || s.workoutId || s.status !== "done") continue;
-    out.push({ id: `practice:${s.id}`, kind: "session", date: s.date, at: s.recap?.at ?? null, title: `Practice with Dad · ${sessionTitle(s)}`, sub: s.recap?.rating ? ["", "Rough", "Meh", "Solid", "Good", "Great"][s.recap.rating] : "Marked done", href: `/w/practice/${s.date}.${s.id}`, del: null });
+    out.push({ id: `practice:${s.id}`, kind: "session", date: s.date, at: s.recap?.at ?? null, title: `Practice · ${sessionTitle(s)}`, sub: s.recap?.rating ? ["", "Rough", "Meh", "Solid", "Good", "Great"][s.recap.rating] : "Marked done", href: `/w/practice/${s.date}.${s.id}`, del: null });
   }
   // check-ins
   for (let d = from; d <= to; d = addDays(d, 1)) {

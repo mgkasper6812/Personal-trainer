@@ -76,7 +76,7 @@ export function ClipSheet({ clip, q, canEdit, onClose, onChanged }: { clip: Clip
 
   return (
     <Sheet title={clipTitle(c)} onClose={onClose}>
-      {clipHome(c) && <Link href={`${clipHome(c)}${q ? q : ""}`} className="small" style={{ display: "block", margin: "-4px 0 8px" }}>{c.sessionId?.startsWith("gym:") ? "From gym with Spencer" : c.sessionId?.startsWith("sp:") ? "From Spencer's plan" : "From practice with Dad"} · open the workout ›</Link>}
+      {clipHome(c) && <Link href={`${clipHome(c)}${q ? q : ""}`} className="small" style={{ display: "block", margin: "-4px 0 8px" }}>{c.sessionId?.startsWith("gym:") ? "From gym with Spencer" : c.sessionId?.startsWith("sp:") ? "From Spencer's plan" : "From practice"} · open the workout ›</Link>}
       <p className="small muted" style={{ marginTop: -6 }}>{dateLabel(c.date)}{clipValue(c) ? ` · ${m!.short} ${clipValue(c)}` : ""}</p>
       <ClipPlayer src={playSrc(c)} poster={posterSrc(c)} mark={c.mark} onMark={canEdit ? (t) => patch({ mark: t }) : undefined} />
 

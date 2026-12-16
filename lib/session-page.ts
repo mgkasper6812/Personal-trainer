@@ -141,7 +141,7 @@ export async function workoutPage(aid: string, type: PageType, ref: string, toda
     workout = w ? await getWorkout(aid, w.id) : null;
   }
   return {
-    ...base, type, ref, title: `Practice with Dad · ${sessionTitle(s)}`, when: `${fmtDate(s.date)} · ${fmtT(s.start)}–${fmtT(endOf(s.start, s.minutes))}`, where: LOCATION_LABEL[s.location], date: s.date,
+    ...base, type, ref, title: `Practice · ${sessionTitle(s)}`, when: `${fmtDate(s.date)} · ${fmtT(s.start)}–${fmtT(endOf(s.start, s.minutes))}`, where: LOCATION_LABEL[s.location], date: s.date,
     status: s.status, sessionKey: s.id, practice: s, workout,
     clips: all.filter((c) => c.sessionId === s.id || (workout && c.workoutId === workout.id)),
   };
@@ -180,7 +180,7 @@ export async function agenda(aid: string, from: string, to: string, today: strin
   for (let m = mondayOf(from); m <= to; m = addDays(m, 7)) {
     for (const s of await getSessions(aid, m)) {
       if (s.date < from || s.date > to || s.status === "skipped") continue;
-      out.push({ key: `practice:${s.id}`, type: "practice", date: s.date, start: s.start, end: endOf(s.start, s.minutes), title: "Practice with Dad",
+      out.push({ key: `practice:${s.id}`, type: "practice", date: s.date, start: s.start, end: endOf(s.start, s.minutes), title: "Practice",
         sub: `${LOCATION_SHORT[s.location]}${s.plan?.exercises.length ? ` · ${s.plan.exercises.length} drills` : ""}${s.status === "done" && s.recap?.rating ? ` · ${["", "Rough", "Meh", "Solid", "Good", "Great"][s.recap.rating]}` : ""}`,
         href: pageHref("practice", `${s.date}.${s.id}`), done: s.status === "done" });
     }
@@ -242,7 +242,7 @@ export async function clipSessions(aid: string, clips: Clip[], today: string) {
     const t = k.split(":")[0];
     if (["gym", "lesson", "team"].includes(t)) out[k] = { title: BLOCK_TITLE[t as BlockType], date: k.slice(t.length + 1), href: pageHref(t as BlockType, k.slice(t.length + 1)), type: t };
     else if (t === "own") out[k] = { title: "Session", date: c.date, href: pageHref("own", k.slice(4)), type: "own" };
-    else out[k] = { title: "Practice with Dad", date: c.date, href: pageHref("practice", `${c.date}.${k}`), type: "practice" };
+    else out[k] = { title: "Practice", date: c.date, href: pageHref("practice", `${c.date}.${k}`), type: "practice" };
   }
   return out;
 }

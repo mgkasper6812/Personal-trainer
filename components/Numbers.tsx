@@ -396,7 +396,7 @@ function Strength({ q }: { q: string }) {
   );
 }
 
-const TYPE_LABEL: Record<string, string> = { sp: "Spencer at home", gym: "Gym with Spencer", practice: "Practice with Dad", lesson: "Lessons", team: "Team practice", own: "Own sessions", other: "Other workouts" };
+const TYPE_LABEL: Record<string, string> = { sp: "Spencer at home", gym: "Gym with Spencer", practice: "Practice", lesson: "Lessons", team: "Team practice", own: "Own sessions", other: "Other workouts" };
 /** Sessions per week over 8 weeks, by type, and her streak. */
 function Habits({ q }: { q: string }) {
   const d = useStrength(q);

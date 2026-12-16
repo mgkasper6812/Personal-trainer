@@ -46,7 +46,7 @@ export const saveTrainerPlan = (athleteId: string, t: TrainerPlan) => db().set(`
 export const isTrainerRoutine = (key: string | null | undefined) => !!key && key.startsWith("t-");
 
 const shellProgram = (): Program => ({
-  title: "Off-season plan", summary: "Strength from her trainer; skill work with Dad.", blockWeeks: 4, emphasis: [], weeks: [],
+  title: "Off-season plan", summary: "Strength from her trainer; skill work.", blockWeeks: 4, emphasis: [], weeks: [],
   routines: [], schedule: Array.from({ length: 7 }, (_, d) => ({ dayOfWeek: d, routineKey: null, note: null })),
   dailyHabits: [], nutrition: null, fueling: null, rules: [],
 });
@@ -60,7 +60,7 @@ export function applyTrainer(rec: ProgramRecord | null, t: TrainerPlan, today: s
     const cur = p.schedule.find((s) => s.dayOfWeek === d) ?? { dayOfWeek: d, routineKey: null, note: null };
     const td = t.days.find((x) => x.dayOfWeek === d);
     if (td) return { dayOfWeek: d, routineKey: td.routineKey, note: null };
-    if (cur.routineKey?.startsWith("t-") || (t.clearOthers && cur.routineKey)) return { dayOfWeek: d, routineKey: null, note: "Off — skill work with Dad if scheduled" };
+    if (cur.routineKey?.startsWith("t-") || (t.clearOthers && cur.routineKey)) return { dayOfWeek: d, routineKey: null, note: "Off — skill work if scheduled" };
     return cur;
   });
   return { ...base, program: { ...p, routines, schedule } };

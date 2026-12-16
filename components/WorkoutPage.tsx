@@ -43,7 +43,7 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
   return (
     <main>
       <BackButton fallback={dad ? `/week?athlete=${r.athlete.id}` : "/week"} />
-      <span className="eyebrow">{({ gym: "Gym with Spencer", lesson: "Hitting lesson", team: "Team practice", own: `Own session${p.where ? ` · ${p.where}` : ""}`, practice: "Practice with Dad" } as Record<string, string>)[p.type] ?? `Spencer's plan${p.where ? ` · ${p.where}` : ""}`}</span>
+      <span className="eyebrow">{({ gym: "Gym with Spencer", lesson: "Hitting lesson", team: "Team practice", own: `Own session${p.where ? ` · ${p.where}` : ""}`, practice: "Practice" } as Record<string, string>)[p.type] ?? `Spencer's plan${p.where ? ` · ${p.where}` : ""}`}</span>
       <h1 style={{ margin: "2px 0 4px" }}>{p.title}</h1>
       <p className="small muted" style={{ margin: 0 }}>{p.when}{p.type === "practice" && p.where ? ` · ${p.where}` : ""}</p>
       {p.type === "sp" && p.status === "planned" && (

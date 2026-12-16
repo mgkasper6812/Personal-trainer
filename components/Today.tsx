@@ -165,7 +165,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
       </div>) : null,
     practice: <PracticeCard list={d.practice} self={self} athlete={!adult} date={date} />,
   };
-  const withDad = adult ? `Practice with ${d.practice[0]?.athleteName ?? "her"}` : "Practice with Dad";
+  const withDad = adult ? `Practice with ${d.practice[0]?.athleteName ?? "her"}` : "Practice";
 
   type Row = { id: RowId; title: string; value: string; state: "done" | "part" | "todo" | "rest" };
   const rows: Row[] = [

@@ -188,7 +188,7 @@ async function context(user: User, date: string) {
     const [sched, sessions, trainer] = await Promise.all([getSchedule(a.id), getSessions(a.id, monday), getTrainerPlan(a.id)]);
     const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((d) => {
       const bl = blocksOn(sched, d).blocks.map((b) => `${b.label || BLOCK_LABEL[b.kind]} ${fmtRange(b)}`);
-      const ss = sessions.filter((x) => x.date === d).map((x) => `practice with Dad ${x.start} at ${LOCATION_SHORT[x.location]}: ${sessionTitle(x)} [${x.status}]${x.plan ? ` drills: ${x.plan.exercises.map((e) => getExercise(e.exerciseId)?.name).join(", ")}` : " (no plan yet)"}`);
+      const ss = sessions.filter((x) => x.date === d).map((x) => `practice ${x.start} at ${LOCATION_SHORT[x.location]}: ${sessionTitle(x)} [${x.status}]${x.plan ? ` drills: ${x.plan.exercises.map((e) => getExercise(e.exerciseId)?.name).join(", ")}` : " (no plan yet)"}`);
       return `${DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]} ${d}: ${[...bl, ...ss].join("; ") || "free"}`;
     });
     const ap = await getProfile(a.id);

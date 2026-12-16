@@ -49,7 +49,7 @@ export async function buildCalendar(athleteId: string, origin: string) {
     for (const s of await getSessions(athleteId, m)) {
       if (s.status === "skipped") continue;
       const drills = s.plan?.exercises.map((e) => getExercise(e.exerciseId)?.name).filter(Boolean).join(", ");
-      events.push({ uid: `prac-${s.id}`, title: `Practice with Dad · ${sessionTitle(s)}${s.status === "done" ? " ✓" : ""}`, date: s.date, start: s.start, end: addMin(s.start, s.minutes),
+      events.push({ uid: `prac-${s.id}`, title: `Practice · ${sessionTitle(s)}${s.status === "done" ? " ✓" : ""}`, date: s.date, start: s.start, end: addMin(s.start, s.minutes),
         location: LOCATION_LABEL[s.location], desc: [drills && `Drills: ${drills}`, s.notes].filter(Boolean).join("\n"), url: `${origin}/w/practice/${s.date}.${s.id}` });
     }
   }

@@ -109,7 +109,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
       )}
 
       {/* ---- Practice with Dad ---- */}
-      <div className="section-label row between"><span>Practice with {dad ? her : "Dad"} · {planned.length}/{d.settings.perWeek}</span>
+      <div className="section-label row between"><span>Practices · {planned.length}/{d.settings.perWeek}</span>
         <button className="link small" onClick={() => setSheet({ k: "settings" })}>Settings</button></div>
       <section className="practice-list">
         {d.sessions.map((s) => (

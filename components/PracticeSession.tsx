@@ -112,7 +112,7 @@ function SessionView({ athleteId, initial, canStart, onClose, onChanged }: { ath
   const dateLabel = new Date(`${s.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
   const end = (() => { const [h, m] = s.start.split(":").map(Number); const t = h * 60 + m + s.minutes; return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; })();
   return (
-    <Sheet title={`Practice with Dad · ${dateLabel}`} onClose={onClose}>
+    <Sheet title={`Practice · ${dateLabel}`} onClose={onClose}>
       <p style={{ margin: "0 0 4px" }}><b>{fmtTime(s.start)}–{fmtTime(end)}</b> · {LOCATION_LABEL[s.location]}</p>
       {s.focus.length > 0 && <p className="small muted" style={{ margin: 0 }}>Working on: {s.focus.join(", ")}</p>}
       {s.status !== "planned" && <span className={`pill ${s.status === "done" ? "green" : ""}`} style={{ marginTop: 6 }}>{s.status === "done" ? "Done" : "Skipped"}</span>}
@@ -135,7 +135,7 @@ function SessionView({ athleteId, initial, canStart, onClose, onChanged }: { ath
       {(s.status === "done" || s.date <= localDate()) && s.status !== "skipped" && (
         <RecapForm athleteId={athleteId} session={s} mine={canStart} onSaved={(x) => { setS((cur) => ({ ...cur, status: x.status, recap: x.recap })); onChanged(); }} />
       )}
-      <p className="small muted" style={{ marginTop: 12 }}>Need a different time? Ask Dad — he plans practices.</p>
+      <p className="small muted" style={{ marginTop: 12 }}>Need a different time? Ask Dad to move it.</p>
     </Sheet>
   );
 }
