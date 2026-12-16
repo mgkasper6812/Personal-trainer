@@ -70,7 +70,8 @@ export async function r2Check(): Promise<{ ok: boolean; msg: string }> {
     return { ok: true, msg: "R2 is connected: the app can save, play and delete clips." };
   } catch (e) {
     const m = (e as Error).message;
-    return { ok: false, msg: /403|SignatureDoesNotMatch|InvalidAccessKeyId/.test(m) ? `R2 refused the keys — re-copy the Access Key ID and Secret. (${m})`
+    return { ok: false, msg: /AccessDenied/.test(m) ? `The keys work, but the token isn't allowed to write to this bucket — give it Object Read & Write on the bucket named in R2_BUCKET. (${m})`
+      : /length|SignatureDoesNotMatch|InvalidAccessKeyId/.test(m) ? `R2 refused the keys — re-copy the Access Key ID (32 characters) and Secret Access Key (64). (${m})`
       : /404|NoSuchBucket/.test(m) ? `No bucket by that name — check R2_BUCKET. (${m})` : m };
   }
 }
