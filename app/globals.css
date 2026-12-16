@@ -993,3 +993,15 @@ label.reel-range { flex-direction: row; align-items: center; }
 .tpl-repeat { color: var(--accent); font-weight: 600; }
 .day-toggle { display: flex; gap: 6px; flex-wrap: wrap; }
 .day-toggle .chip { min-width: 44px; justify-content: center; }
+.coach-note { border-left: 3px solid var(--accent); padding: 10px 14px; }
+/* ---- Coach check-in ---- */
+.cr-today { display: flex; flex-direction: column; gap: 4px; border-left: 3px solid var(--accent); text-decoration: none; color: inherit; margin-bottom: 14px; }
+.cr-card h3 { margin: 16px 0 6px; font-size: 16px; }
+.cr-card ul, .cr-card ol { margin: 0; padding-left: 20px; }
+.cr-card li { margin-bottom: 6px; }
+.cr-sections dt { font-weight: 700; margin-top: 10px; }
+.cr-sections dd { margin: 2px 0 0; }
+.cr-changes li { margin-bottom: 10px; }
+.cr-card textarea { margin-top: 12px; }
+.cr-old summary { cursor: pointer; }
+.ok-text { color: var(--accent); font-weight: 600; }

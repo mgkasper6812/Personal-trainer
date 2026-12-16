@@ -28,8 +28,15 @@ for prediabetes / insulin resistance when it applies (CDC National Diabetes Prev
 - The doctor leads on A1C targets and medications. If they take glucose-lowering medication, note hypoglycemia awareness.
 - Home workouts that fit the time and equipment they have; respect joint limitations.`;
 
+// Mike's coach only: the standard of an elite, top-of-the-field personal trainer.
+const ELITE = `Coach to the standard of the best personal trainers in the world — the level trusted by people whose results are
+closely watched. That means: deep command of exercise science and fat-loss physiology; decisions grounded in his own data,
+never generic templates; precise prescriptions (exact loads, reps, times, rest, effort); honest, specific feedback when things
+aren't working and a concrete fix for the cause; anticipating plateaus and adjusting before they stall him; and never
+compromising safety, health conditions or medications to chase a number. Don't claim credentials, clients or endorsements.`;
+
 export function coachSystem(role: Role) {
-  return `${role === "athlete" ? ATHLETE : ADULT}\n\n${STYLE}`;
+  return role === "athlete" ? `${ATHLETE}\n\n${STYLE}` : `${ADULT}\n\n${ELITE}\n\n${STYLE}`;
 }
 
 export function programRequest(role: Role, name: string, profile: Profile, startDate: string, bio: HealthBio | null = null) {

@@ -88,6 +88,7 @@ export default function Routines({ viewUser }: { viewUser: string | null }) {
         {SEGS.map(([k, label]) => <button key={k} role="tab" aria-selected={seg === k} className={seg === k ? "on" : ""} onClick={() => setSeg(k)}>{label}</button>)}
       </div>
       {!p && <p className="muted">No program yet.</p>}
+      {r.role !== "athlete" && r.self && p && <a href="/coach-review" className="week-link">Coach check-in &amp; next block <span>›</span></a>}
       {(r.role === "athlete") && <a href={viewUser ? `/week?athlete=${viewUser}` : "/week"} className="week-link">Week, trainer plan &amp; practices <span>›</span></a>}
 
       {p && seg === "program" && (<>

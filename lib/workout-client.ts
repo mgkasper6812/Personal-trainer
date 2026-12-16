@@ -26,6 +26,7 @@ export type ActiveWorkout = {
   restTotal: number;
   notes: string;
   watch?: import("./types").Workout["watch"];
+  coachNote?: string; // the coach's focus for this session
   lastAt?: number; // last time she did anything in it (ms) — for "still going?" and "finish at the last set"
 };
 
@@ -92,25 +93,40 @@ export function formatSet(kind: ExerciseKind, s: Partial<LoggedSet>) {
 }
 
 /** Expand a routine into loggable sets, pre-filled from last time (Hevy-style), with a progression hint. */
-export function fromRoutine(routine: Routine, date: string, stats: Record<string, ExerciseStats>, deload: boolean): ActiveWorkout {
+/** The coach's targets for this routine's next session (adults); `coach` false = the rule-based athlete path. */
+export type CoachTargets = { coach: boolean; note: string | null; targets: Record<string, { decision: string; sets: number | null; repsMin: number | null; repsMax: number | null;
+  weightLb: number | null; seconds: number | null; minutes: number | null; why: string }> };
+
+export function fromRoutine(routine: Routine, date: string, stats: Record<string, ExerciseStats>, deload: boolean, coach?: CoachTargets): ActiveWorkout {
   return {
     id: crypto.randomUUID(),
     date,
     name: routine.name,
     routineKey: routine.key,
     startedAt: new Date().toISOString(),
-    exercises: routine.exercises.map((r) => buildExercise(r, stats[r.exerciseId], deload)),
+    exercises: routine.exercises.map((r) => buildExercise(r, stats[r.exerciseId], deload, coach)),
     restEndsAt: null,
     restTotal: 0,
     notes: "",
+    ...(coach?.note ? { coachNote: coach.note } : {}),
   };
 }
 
-export function buildExercise(r: RoutineExercise, st: ExerciseStats | undefined, deload = false): ActiveExercise {
-  const e = getExercise(r.exerciseId)!;
+export function buildExercise(r0: RoutineExercise, st: ExerciseStats | undefined, deload = false, coach?: CoachTargets): ActiveExercise {
+  const e = getExercise(r0.exerciseId)!;
   const last = st?.last?.sets.filter((s) => s.type !== "warmup") ?? [];
-  const target: Target = { repsMin: r.repsMin, repsMax: r.repsMax, seconds: r.seconds, minutes: r.minutes, count: r.count,
-    weightLb: r.weightLb, targetRpe: r.targetRpe ?? null, tempo: r.tempo ?? null, notes: r.notes, radar: r.radar ?? null };
+  // Coach-set targets (adults): the coach decided next time's load, reps, time and sets after looking at how it's going.
+  const ct = coach?.targets[r0.exerciseId];
+  if (coach?.coach) {
+    const r: RoutineExercise = { ...r0, sets: ct?.sets ?? r0.sets, repsMin: ct?.repsMin ?? r0.repsMin, repsMax: ct?.repsMax ?? r0.repsMax,
+      seconds: ct?.seconds ?? (last.length && e.kind === "duration" ? Math.max(...last.map((s) => s.seconds ?? 0)) || r0.seconds : r0.seconds),
+      minutes: ct?.minutes ?? r0.minutes, weightLb: ct?.weightLb ?? r0.weightLb };
+    const lastW = last.length ? Math.max(...last.map((s) => s.weight ?? 0)) || undefined : undefined;
+    const weight = ct?.weightLb ?? lastW ?? r.weightLb ?? undefined;
+    const hint = ct ? `Coach: ${ct.why}` : last.length ? "Same as last time — your coach sets new targets after each workout." : undefined;
+    return assemble(r, e, weight, hint);
+  }
+  const r = r0;
   let weight = last.length ? Math.max(...last.map((s) => s.weight ?? 0)) || undefined : r.weightLb ?? undefined;
   let hint: string | undefined;
   if (e.kind === "weight_reps" && last.length && r.repsMax && weight) {
@@ -118,6 +134,12 @@ export function buildExercise(r: RoutineExercise, st: ExerciseStats | undefined,
     if (allTop && !deload) { weight += 5; hint = `You hit ${r.repsMax} reps on every set last time — +5 lb today.`; }
   }
   if (deload && weight) { weight = Math.round((weight * 0.85) / 2.5) * 2.5; hint = "Lighter week: ~85% of your usual weight."; }
+  return assemble(r, e, weight, hint);
+}
+
+function assemble(r: RoutineExercise, e: NonNullable<ReturnType<typeof getExercise>>, weight: number | undefined, hint: string | undefined): ActiveExercise {
+  const target: Target = { repsMin: r.repsMin, repsMax: r.repsMax, seconds: r.seconds, minutes: r.minutes, count: r.count,
+    weightLb: r.weightLb, targetRpe: r.targetRpe ?? null, tempo: r.tempo ?? null, notes: r.notes, radar: r.radar ?? null };
   const base = (): LoggedSet => ({
     type: "normal", done: false,
     weight: e.kind === "weight_reps" ? weight : undefined,
@@ -165,8 +187,12 @@ export async function startWorkout(routine: Routine | null, date: string, deload
       if (res.ok) stats = (await res.json()).stats;
     } catch {}
   }
+  let coach: CoachTargets | undefined;
+  if (routine?.key && !routine.key.startsWith("practice-") && !routine.key.startsWith("sp:")) {
+    try { const res = await fetch(`/api/progression?routine=${encodeURIComponent(routine.key)}`); if (res.ok) coach = await res.json(); } catch {}
+  }
   const w: ActiveWorkout = routine
-    ? fromRoutine(routine, date, stats, deload)
+    ? fromRoutine(routine, date, stats, deload, coach)
     : { id: crypto.randomUUID(), date, name: "Workout", routineKey: null, startedAt: new Date().toISOString(), exercises: [], restEndsAt: null, restTotal: 0, notes: "" };
   // Opens ready to go; the clock starts when you tap Start. "Already done" opens straight into logging a finished session.
   const est = routine?.estMinutes ?? 30;

@@ -1,4 +1,5 @@
 "use client";
+import { CoachCheckInCard } from "./CoachReview";
 import Link from "next/link";
 import BackButton from "./BackButton";
 import { useCallback, useEffect, useState } from "react";
@@ -229,6 +230,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
         </Link>
       </div>}
 
+      {adult && self && <CoachCheckInCard />}
       {adult && <>
       <div className="day-dots" style={{ marginTop: 0, marginBottom: 14 }}>
         {d.weekStrip.map((x) => (

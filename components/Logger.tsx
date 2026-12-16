@@ -235,6 +235,7 @@ export default function Logger() {
         </section>
       )}
 
+      {w.coachNote && <div className="card coach-note"><b>Coach</b><p className="small" style={{ margin: "4px 0 0" }}>{w.coachNote}</p></div>}
       {w.exercises.map((ex, ei) => <Fragment key={`${ex.exerciseId}-${ei}`}>
         {ex.section && ex.section !== w.exercises[ei - 1]?.section && <h3 className="lg-section">{ex.section}</h3>}
         <ExerciseCard ex={ex} ei={ei} stats={stats[ex.exerciseId]}
