@@ -982,3 +982,5 @@ label.reel-range { flex-direction: row; align-items: center; }
 .status-chip.water-chip b { color: var(--accent2); }
 .wp-date { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .wp-date input { width: auto; padding: 8px 12px; font-weight: 600; }
+.wp-move { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.wp-move input { width: auto; padding: 8px 10px; font-weight: 600; }

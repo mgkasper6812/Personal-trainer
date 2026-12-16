@@ -53,6 +53,9 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
           {p.moved && <span className="small muted">moved</span>}
         </label>
       )}
+      {["gym", "lesson", "team"].includes(p.type) && p.block && p.date && p.date >= today && !p.gym && !p.clips.length && (her || dad) && (
+        <MoveBlock type={p.type} date={p.date} block={p.block} title={p.title} athleteId={r.athlete.id} q={q} />
+      )}
       {p.status !== "planned" && <span className={`pill ${p.status === "done" ? "green" : ""}`} style={{ marginTop: 8, display: "inline-block" }}>{p.status === "done" ? "Done" : "Skipped"}</span>}
       {err && <p className="error">{err}</p>}
 
@@ -233,6 +236,49 @@ export function MoveDay({ current, ref_, moved, athleteId, onClose, onSaved }: {
       {moved && <button className="wide" style={{ marginTop: 10 }} onClick={() => setTo(null)}>Back to the suggested day</button>}
     </Sheet>
   );
+}
+
+/** Gym with Spencer, a lesson or team practice: move this one to another day/time (that date only — the usual week stays). */
+function MoveBlock({ type, date, block, title, athleteId, q }: { type: string; date: string; block: { kind: string; start: string; end: string }; title: string; athleteId: string; q: string }) {
+  const [to, setTo] = useState({ date, start: block.start, end: block.end });
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const changed = to.date !== date || to.start !== block.start || to.end !== block.end;
+  const t = (x: string) => { const [h, m] = x.split(":").map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`; };
+  async function save() {
+    setBusy(true); setErr("");
+    try {
+      await api("/api/schedule", { method: "PUT", body: { user: athleteId, move: { kind: block.kind, from: date, to: to.date, start: to.start, end: to.end } } });
+      window.location.href = `/w/${type}/${to.date}${q}`;
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  }
+  return (<>
+    <div className="wp-move">
+      <input type="date" value={to.date} min={localDate()} onChange={(e) => e.target.value && setTo({ ...to, date: e.target.value })} aria-label="Day" />
+      <input type="time" value={to.start} onChange={(e) => {
+        const v = e.target.value; if (!v) return;
+        // keep the same length when the start moves
+        const mins = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3));
+        const len = mins(to.end) - mins(to.start), e2 = Math.min(23 * 60 + 59, mins(v) + Math.max(15, len));
+        setTo({ ...to, start: v, end: `${String(Math.floor(e2 / 60)).padStart(2, "0")}:${String(e2 % 60).padStart(2, "0")}` });
+      }} aria-label="Starts" />
+      <span className="small muted">to</span>
+      <input type="time" value={to.end} onChange={(e) => e.target.value && setTo({ ...to, end: e.target.value })} aria-label="Ends" />
+      {changed && <button className="primary small" disabled={to.end <= to.start} onClick={() => setConfirm(true)}>Move</button>}
+    </div>
+    {confirm && (
+      <Sheet title={`Move ${title}?`} onClose={() => setConfirm(false)}>
+        <p style={{ marginTop: 0 }}>From <b>{longDay(date)}, {t(block.start)}–{t(block.end)}</b><br />to <b>{longDay(to.date)}, {t(to.start)}–{t(to.end)}</b></p>
+        <p className="small muted">Just this one — the usual week stays the same.{type === "gym" ? " Spencer's home sessions re-plan around it." : ""}</p>
+        {err && <p className="error">{err}</p>}
+        <div className="row" style={{ gap: 8, marginTop: 12 }}>
+          <button style={{ flex: 1 }} onClick={() => setConfirm(false)} disabled={busy}>Cancel</button>
+          <button className="primary" style={{ flex: 1 }} onClick={save} disabled={busy}>{busy ? "Moving…" : "Move it"}</button>
+        </div>
+      </Sheet>
+    )}
+  </>);
 }
 
 type MoveSlot = { key: string; week: number; day: number; title: string; date: string; done: boolean };

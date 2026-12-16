@@ -61,6 +61,7 @@ export type WorkoutPageData = {
   status: "planned" | "done" | "skipped";
   sessionKey: string; // what clips recorded here are tagged with
   spPlan: SessionPlan | null; moved: boolean;
+  block?: { kind: string; start: string; end: string; label?: string } | null; // gym / lesson / team: the schedule block (to move it)
   spCount?: { done: number; total: number; next: string | null }; // Spencer block progress (on his session pages)
   spGym: { picked: string | null; options: { key: string; label: string }[] } | null; // gym with Spencer: which of his days
   practice: Session | null;
@@ -95,7 +96,7 @@ export async function workoutPage(aid: string, type: PageType, ref: string, toda
       spGym = { picked, options: progress(rec).list.filter((x) => !x.done || `w${x.week}d${x.day}` === picked).map((x) => ({ key: `w${x.week}d${x.day}`, label: `Wk ${x.week} Day ${x.day}: ${x.title}` })) };
     }
     return {
-      ...base, spGym, type, ref, title: b?.label || BLOCK_TITLE[type], when: `${fmtDate(ref)}${b ? ` · ${fmtT(b.start)}–${fmtT(b.end)}` : ""}`, where: null, date: ref,
+      ...base, spGym, block: b ?? null, type, ref, title: b?.label || BLOCK_TITLE[type], when: `${fmtDate(ref)}${b ? ` · ${fmtT(b.start)}–${fmtT(b.end)}` : ""}`, where: null, date: ref,
       status: gym || clips.length || ref < today ? "done" : "planned", sessionKey, gym, clips, worked: WORKED[type], clipKind: type === "lesson" ? "swing" : type === "gym" ? "workout" : null,
     };
   }

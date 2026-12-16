@@ -19,7 +19,8 @@ export const GET = handle(async (req) => {
 export const PUT = handle(async (req) => {
   const me = await requireUser();
   if (me instanceof Response) return me;
-  const b = await body<{ user: string; usual: Block[][]; date: string; blocks: Block[] | null; weekStart: string; shifts: { date: string; start: string; end: string; label?: string }[] }>(req);
+  const b = await body<{ user: string; usual: Block[][]; date: string; blocks: Block[] | null; weekStart: string; shifts: { date: string; start: string; end: string; label?: string }[];
+    move: { kind: string; from: string; to: string; start: string; end: string } }>(req);
   const target = await resolveTarget(me, b.user ?? null);
   if (!target) return bad("Not allowed", 403);
   const rec = await getSchedule(target.id);
@@ -40,6 +41,18 @@ export const PUT = handle(async (req) => {
       if (JSON.stringify(next) === JSON.stringify(rec.usual[DOW(d)])) delete rec.overrides[d];
       else rec.overrides[d] = next;
     }
+  }
+  // Move one session (gym with Spencer, a lesson, team practice) to another day/time — that date only; the usual week stays.
+  if (b.move) {
+    const m = b.move;
+    if (!isDate(m.from) || !isDate(m.to) || !isTime(m.start) || !isTime(m.end) || m.end <= m.start) return bad("Pick a day and a start and end time.");
+    const day = (d: string) => rec.overrides[d] ?? rec.usual[DOW(d)];
+    const from = day(m.from), i = from.findIndex((x) => x.kind === m.kind);
+    if (i < 0) return bad("That session isn't on that day any more.");
+    const moved = { ...from[i], start: m.start, end: m.end };
+    const set = (d: string, list: Block[]) => { const c = cleanBlocks(list); if (JSON.stringify(c) === JSON.stringify(rec.usual[DOW(d)])) delete rec.overrides[d]; else rec.overrides[d] = c; };
+    set(m.from, from.filter((_, j) => j !== i));
+    set(m.to, [...day(m.to), moved]);
   }
   // Drop overrides older than 8 weeks.
   const cutoff = addDays(new Date().toISOString().slice(0, 10), -56);
