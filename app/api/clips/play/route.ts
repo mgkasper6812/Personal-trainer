@@ -6,7 +6,7 @@ export async function GET(req: Request) {
   const c = await canSee(req);
   if (c instanceof Response) return c;
   const proxy = new URL(req.url).searchParams.get("proxy") === "1";
-  if (blobMode()) {
+  if (c.store === "r2" || blobMode()) {
     if (!proxy) return Response.redirect(await signedPlayUrl(c), 302);
     // same-origin bytes (so frames can be read from a canvas), with byte ranges — iPhone Safari needs them to load video
     const range = req.headers.get("range");

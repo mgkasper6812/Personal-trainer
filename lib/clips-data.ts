@@ -9,6 +9,7 @@ import { athleteForShare } from "./numbers-data";
 import { bad } from "./http";
 import { KEEP_DAYS, type Clip } from "./clips";
 import { METRIC_BY_KEY } from "./numbers";
+import { r2Delete, r2Ready, r2Url } from "./r2";
 
 const key = (athleteId: string) => `clips:${athleteId}`;
 const posterKey = (id: string) => `clip-poster:${id}`;
@@ -22,9 +23,18 @@ const MAX_CLIPS = 400;
 export const blobAuth = (): "presigned" | "token" | null =>
   process.env.BLOB_STORE_ID ? "presigned" : process.env.BLOB_READ_WRITE_TOKEN ? "token" : null;
 export const blobMode = () => blobAuth() !== null;
+/** Where new uploads go: Cloudflare R2 when it's set up, else Vercel Blob, else the dev folder. */
+export const uploadStore = (): "r2" | "blob" | "local" | "none" =>
+  r2Ready() ? "r2" : blobMode() ? "blob" : process.env.NODE_ENV === "production" ? "none" : "local";
 export function storageReady() {
-  if (blobMode() || process.env.NODE_ENV !== "production") return null;
-  return "Video storage isn't connected yet. In Vercel: Storage → Create → Blob (private), connect it to this project, then redeploy.";
+  if (uploadStore() !== "none") return null;
+  return "Video storage isn't connected yet. Dad: add the Cloudflare R2 keys in Vercel (see the setup steps), then redeploy.";
+}
+/** Delete a clip's video wherever it lives. */
+async function deleteVideo(c: Clip) {
+  if (c.store === "r2") await r2Delete(c.pathname);
+  else if (blobMode()) await del(c.pathname).catch((e) => console.error("blob del", e));
+  else await rm(localPath(c.pathname), { force: true });
 }
 export const localDir = () => path.join(os.tmpdir(), "ft-clips");
 export const localPath = (pathname: string) => path.join(localDir(), pathname.replace(/[^a-zA-Z0-9._-]/g, "_"));
@@ -36,7 +46,8 @@ export async function getClips(athleteId: string): Promise<Clip[]> {
   if (live.length !== list.length) {
     // expired in storage already (Blob TTL); drop the records
     await db().set(key(athleteId), live);
-    await Promise.all(list.filter((c) => !live.includes(c)).flatMap((c) => [db().del(posterKey(c.id)), db().del(framesKey(c.id))]));
+    // Blob expires its own files; R2 files are deleted here
+    await Promise.all(list.filter((c) => !live.includes(c)).flatMap((c) => [db().del(posterKey(c.id)), db().del(framesKey(c.id)), ...(c.store === "r2" ? [r2Delete(c.pathname)] : [])]));
   }
   return live;
 }
@@ -74,7 +85,7 @@ export async function saveClips(athleteId: string, list: Clip[]) {
   });
   await db().set(key(athleteId), next);
   if (blobMode()) {
-    await Promise.all(flips.map(({ c, keep: k }) => setTtl(c.pathname, { ttlDays: k ? null : KEEP_DAYS }).catch((e) => console.error("setTtl", e))));
+    await Promise.all(flips.filter(({ c }) => c.store !== "r2").map(({ c, keep: k }) => setTtl(c.pathname, { ttlDays: k ? null : KEEP_DAYS }).catch((e) => console.error("setTtl", e))));
   }
   return next;
 }
@@ -105,14 +116,14 @@ export async function removeClip(athleteId: string, id: string) {
   await db().del(posterKey(id));
   await db().del(framesKey(id));
   await db().del(`clip-owner:${id}`);
-  if (blobMode()) await del(c.pathname).catch((e) => console.error("blob del", e));
-  else await rm(localPath(c.pathname), { force: true });
+  await deleteVideo(c);
 }
 
 export const getPoster = (id: string) => db().get<string>(posterKey(id));
 
 /** A short-lived link to play a private clip straight from storage. */
 export async function signedPlayUrl(c: Clip) {
+  if (c.store === "r2") return r2Url("GET", c.pathname, 3 * 3600);
   const validUntil = Date.now() + 3 * 3600 * 1000;
   const token = await issueSignedToken({ pathname: c.pathname, operations: ["get"], validUntil });
   return (await presignUrl(token, { operation: "get", pathname: c.pathname, access: "private", validUntil })).presignedUrl;

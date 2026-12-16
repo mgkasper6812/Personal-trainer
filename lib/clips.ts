@@ -22,6 +22,7 @@ export type Clip = {
   createdAt: string;
   date: string; // YYYY-MM-DD it was recorded
   pathname: string; // storage key
+  store?: "r2"; // where the video lives: Cloudflare R2, or (unset) Vercel Blob / the dev folder
   contentType: string;
   size: number;
   duration: number | null; // seconds

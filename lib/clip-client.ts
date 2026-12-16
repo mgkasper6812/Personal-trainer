@@ -12,6 +12,22 @@ export async function uploadVideo(file: File, onProgress: (pct: number) => void)
   if (file.size > MAX_CLIP_MB * 1024 * 1024) throw new Error(`That clip is over ${MAX_CLIP_MB} MB. Trim it in Photos (or record in 1080p) and try again.`);
   const m = await uploadMode();
   const name = `clips/${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID().slice(0, 8)}.${extOf(file)}`;
+  if (m === "r2") {
+    const ct = file.type || (extOf(file) === "mov" ? "video/quicktime" : "video/mp4");
+    const r = await fetch("/api/clips/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "r2", pathname: name }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.url) throw new Error(j.error ?? "Couldn't start the upload.");
+    await new Promise<void>((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open("PUT", j.url);
+      x.setRequestHeader("content-type", ct);
+      x.upload.onprogress = (e) => e.lengthComputable && onProgress((e.loaded / e.total) * 100);
+      x.onload = () => (x.status < 300 ? resolve() : reject(new Error(`Upload failed (${x.status}). The clip is still in your Photos — try again.`)));
+      x.onerror = () => reject(new Error("Upload failed — check the connection. The clip is still in your Photos."));
+      x.send(file);
+    });
+    return name;
+  }
   if (m === "blob" || m === "presigned") {
     const r = await (m === "presigned" ? uploadPresigned : upload)(name, file, {
       access: "private", handleUploadUrl: "/api/clips/upload", contentType: file.type || "video/mp4",

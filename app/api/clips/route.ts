@@ -1,8 +1,9 @@
 import { clipSessions } from "@/lib/session-page";
 import { head } from "@vercel/blob";
 import { requireUser } from "@/lib/auth";
-import { ALL_CLIP_KINDS, CLIP_KIND_LABEL, clipTitle, kindForExercise, metricForExercise, type Clip, type ClipKind } from "@/lib/clips";
-import { addClip, blobMode, findClip, getClips, getFrames, localFile, removeClip, storageReady, updateClip } from "@/lib/clips-data";
+import { ALL_CLIP_KINDS, CLIP_KIND_LABEL, clipTitle, kindForExercise, MAX_CLIP_MB, metricForExercise, type Clip, type ClipKind } from "@/lib/clips";
+import { r2Delete, r2Head } from "@/lib/r2";
+import { addClip, blobMode, uploadStore, findClip, getClips, getFrames, localFile, removeClip, storageReady, updateClip } from "@/lib/clips-data";
 import { draftReel, reviewClip } from "@/lib/coach";
 import { isDate } from "@/lib/dates";
 import { EXERCISE_BY_ID } from "@/lib/exercises";
@@ -61,7 +62,13 @@ export const POST = handle(async (req) => {
     const pathname = String(b.pathname ?? "");
     if (!/^clips\/[\w.-]+$/.test(pathname)) return bad("Bad upload");
     let size = num(b.size) ?? 0, contentType = String(b.contentType ?? "video/mp4");
-    if (blobMode()) {
+    const store = uploadStore();
+    if (store === "r2") {
+      const h = await r2Head(pathname);
+      if (!h) return bad("The upload didn't finish — try again.");
+      if (h.size > MAX_CLIP_MB * 1024 * 1024) { await r2Delete(pathname); return bad(`That clip is over ${MAX_CLIP_MB} MB. Trim it in Photos and try again.`); }
+      size = h.size; contentType = h.contentType;
+    } else if (blobMode()) {
       const h = await head(pathname).catch(() => null);
       if (!h) return bad("The upload didn't finish — try again.");
       size = h.size; contentType = h.contentType;
@@ -72,7 +79,7 @@ export const POST = handle(async (req) => {
     const clip: Clip = {
       id: crypto.randomUUID(), athleteId: athlete.id, by: me.id, createdAt: new Date().toISOString(),
       date: isDate(b.date) ? (b.date as string) : new Date().toISOString().slice(0, 10),
-      pathname, contentType, size, duration: num(b.duration),
+      pathname, ...(store === "r2" ? { store: "r2" as const } : {}), contentType, size, duration: num(b.duration),
       kind, exerciseId,
       workoutId: typeof b.workoutId === "string" ? b.workoutId.slice(0, 80) : null,
       sessionId: typeof b.sessionId === "string" ? b.sessionId.slice(0, 80) : null,
