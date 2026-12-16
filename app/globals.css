@@ -984,3 +984,4 @@ label.reel-range { flex-direction: row; align-items: center; }
 .wp-date input { width: auto; padding: 8px 12px; font-weight: 600; }
 .wp-move { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .wp-move input { width: auto; padding: 8px 10px; font-weight: 600; }
+.drill-plan-bar { position: sticky; bottom: calc(-1 * env(safe-area-inset-bottom) - 16px); padding: 10px 0 calc(env(safe-area-inset-bottom) + 6px); background: var(--card); }

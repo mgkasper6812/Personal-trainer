@@ -19,7 +19,11 @@ const KIND_LABEL: Record<string, string> = { swings: "Swings", throws: "Throws",
 const isDrill = (e: Exercise) => e.tags.some((t) => (CATS as readonly string[]).includes(t)) && !e.tags.includes("test");
 
 /** The family's drill library: browse, add to a plan, or create a new drill. */
-export function DrillLibrary({ athleteId, onAdd, onClose, added = [] }: { athleteId: string; onAdd?: (e: Exercise) => void; onClose: () => void; added?: string[] }) {
+export function DrillLibrary({ athleteId, onAdd: addToPlan, onPlan, onClose, added: addedToPlan = [] }: { athleteId: string; onAdd?: (e: Exercise) => void; onPlan?: (drills: Exercise[]) => void; onClose: () => void; added?: string[] }) {
+  // Opened from a practice: Add puts the drill in its plan. Opened on its own (with onPlan): Add picks drills for a new practice.
+  const [picked, setPicked] = useState<Exercise[]>([]);
+  const onAdd = addToPlan ?? (onPlan ? (e: Exercise) => setPicked((x) => (x.some((y) => y.id === e.id) ? x.filter((y) => y.id !== e.id) : [...x, e])) : undefined);
+  const added = addToPlan ? addedToPlan : picked.map((e) => e.id);
   const [q, setQ] = useState("");
   const [f, setF] = useState<string>("all");
   const [creating, setCreating] = useState(false);
@@ -46,7 +50,8 @@ export function DrillLibrary({ athleteId, onAdd, onClose, added = [] }: { athlet
   }
 
   return (
-    <Sheet title={onAdd ? "Add drills" : "Drill library"} onClose={onClose}>
+    <Sheet title={addToPlan ? "Add drills" : onPlan ? "Plan a practice" : "Drill library"} onClose={onClose}>
+      {onPlan && !creating && <p className="small muted" style={{ marginTop: 0 }}>Tap Add on the drills you want, then plan the day and time.</p>}
       {creating ? (
         <div className="new-drill">
           <input placeholder="Drill name, e.g. Inside-pitch tee work" value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} autoFocus />
@@ -82,6 +87,11 @@ export function DrillLibrary({ athleteId, onAdd, onClose, added = [] }: { athlet
           })}
           {!list.length && <li className="small muted">No drills match. Add your own with + New drill.</li>}
         </ul>
+        {onPlan && picked.length > 0 && (
+          <div className="drill-plan-bar">
+            <button className="primary wide" onClick={() => onPlan(picked)}>Plan a practice with {picked.length === 1 ? picked[0].name : `these ${picked.length} drills`} ›</button>
+          </div>
+        )}
       </>)}
     </Sheet>
   );

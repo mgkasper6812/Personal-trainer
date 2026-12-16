@@ -10,6 +10,8 @@ import {
 } from "@/lib/schedule";
 import { blockText, DayEditor, ShiftReader, Sheet, UsualWeekEditor } from "./ScheduleEditor";
 import SessionEditor, { DrillLibrary } from "./PracticeSession";
+import { newTarget } from "./RoutineEditor";
+import type { Exercise } from "@/lib/exercises";
 import TrainerImport from "./TrainerImport";
 import RecordButton from "./ClipRecorder";
 import CalendarLink from "./CalendarLink";
@@ -40,6 +42,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
   const today = localDate();
   type DragSlot = { key: string; date: string; title: string; slot: Slot };
   const [drop, setDrop] = useState<{ s: Slot; date: string } | null>(null);
+  const [drillsFor, setDrillsFor] = useState<Exercise[]>([]); // drills picked in the library for the practice being planned
   const [pickDay, setPickDay] = useState<Slot | null>(null);
   const drag = useDragMove<DragSlot>(today, (x, date) => (date && date !== x.date ? setDrop({ s: x.slot, date }) : setPickDay(x.slot)));
 
@@ -73,7 +76,9 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
   async function pick(s: { date: string; start: string; location: Location }) {
     try {
       const r = await api<{ session: Session }>(`/api/practice?athlete=${d!.athlete.id}`, { body: { action: "pick", ...s } });
-      await load(); setSheet({ k: "session", s: r.session });
+      const withDrills = await addPlannedDrills(d!.athlete.id, r.session, drillsFor);
+      setDrillsFor([]);
+      await load(); setSheet({ k: "session", s: withDrills });
     } catch (e) { setErr((e as Error).message); }
   }
 
@@ -132,7 +137,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
         {need > 0 && !d.suggestions.length && <p className="small muted">No shared open time left this week{!d.hasSchedule ? " — set the usual week first" : ""}.</p>}
         <div className="row" style={{ gap: 8 }}>
           <button className="small" style={{ flex: 1 }} onClick={() => setSheet({ k: "custom" })}>+ Pick another time</button>
-          <button className="small" style={{ flex: 1 }} onClick={() => setSheet({ k: "drills" })}>Drill library</button>
+          <button className="small" style={{ flex: 1 }} onClick={() => setSheet({ k: "drills" })}>Plan from drills</button>
         </div>
       </section>
 
@@ -203,13 +208,13 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
       {sheet?.k === "shifts" && <ShiftReader user={d.athlete.id} name={dad ? her : "your"} weekStart={d.monday} onClose={() => setSheet(null)} onSaved={load} />}
       {sheet?.k === "trainer" && <TrainerImport athleteId={d.athlete.id} name={her} initialUrl={d.trainer?.sheetUrl} sync={sheet.sync} onClose={() => setSheet(null)} onSaved={load} />}
       {sheet?.k === "session" && <SessionEditor key={sheet.s.id} athleteId={d.athlete.id} initial={sheet.s} canStart={!dad} readOnly={!dad} onClose={() => setSheet(null)} onChanged={load} />}
-      {sheet?.k === "drills" && <DrillLibrary athleteId={d.athlete.id} onClose={() => setSheet(null)} />}
+      {sheet?.k === "drills" && <DrillLibrary athleteId={d.athlete.id} onPlan={(x) => { setDrillsFor(x); setSheet({ k: "custom" }); }} onClose={() => setSheet(null)} />}
       {sheet?.k === "settings" && <PracticeSettingsSheet athleteId={d.athlete.id} s={d.settings} dadName={dadName} onClose={() => setSheet(null)} onSaved={load} />}
       {drag.item && <div className="drag-ghost" style={{ left: drag.pt.x, top: drag.pt.y }}>{drag.item.title}{drag.over && drag.over !== drag.item.date ? ` → ${DAY_SHORT[DOW(drag.over)]} ${shortDate(drag.over)}` : ""}</div>}
       {drop && <ConfirmMove ref_={drop.s.key} date={drop.date} athleteId={d.athlete.id} onClose={() => setDrop(null)} onSaved={load} />}
       {pickDay && <MoveDay current={pickDay.date} ref_={pickDay.key} moved={pickDay.moved} athleteId={d.athlete.id} onClose={() => setPickDay(null)} onSaved={load} />}
       {sheet?.k === "move" && <MoveSheet slot={sheet.slot} days={d.days} today={today} athleteId={d.athlete.id} onClose={() => setSheet(null)} onSaved={load} />}
-      {sheet?.k === "custom" && <CustomPick days={d.days} minutes={d.settings.minutes} today={today} onPick={(x) => { setSheet(null); pick(x); }} onClose={() => setSheet(null)} />}
+      {sheet?.k === "custom" && <CustomPick days={d.days} minutes={d.settings.minutes} today={today} drills={drillsFor} onPick={(x) => { setSheet(null); pick(x); }} onClose={() => { setSheet(null); setDrillsFor([]); }} />}
     </main>
   );
 }
@@ -245,7 +250,7 @@ function PracticeSettingsSheet({ athleteId, s, dadName, onClose, onSaved }: { at
   );
 }
 
-function CustomPick({ days, minutes, today, onPick, onClose }: { days: Day[]; minutes: number; today: string; onPick: (x: { date: string; start: string; location: Location }) => void; onClose: () => void }) {
+function CustomPick({ days, minutes, today, drills = [], onPick, onClose }: { days: Day[]; minutes: number; today: string; drills?: Exercise[]; onPick: (x: { date: string; start: string; location: Location }) => void; onClose: () => void }) {
   const open = days.filter((x) => x.date >= today);
   const [date, setDate] = useState(open[0]?.date ?? days[0].date);
   const [start, setStart] = useState("17:30");
@@ -254,14 +259,15 @@ function CustomPick({ days, minutes, today, onPick, onClose }: { days: Day[]; mi
   const end = (() => { const m = Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + minutes; return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; })();
   const clash = day?.athlete.find((b) => b.start < end && b.end > start);
   return (
-    <Sheet title="Pick a time" onClose={onClose}>
+    <Sheet title={drills.length ? "When's this practice?" : "Pick a time"} onClose={onClose}>
+      {drills.length > 0 && <p className="small" style={{ marginTop: 0 }}><b>Drills:</b> {drills.map((e) => e.name).join(", ")}</p>}
       <Chips options={(open.length ? open : days).map((x) => x.date)} value={date} labels={Object.fromEntries(days.map((x) => [x.date, `${DAY_SHORT[DOW(x.date)]} ${shortDate(x.date)}`]))} onChange={(v) => setDate(v as string)} />
       <label className="small" style={{ marginTop: 10 }}>Starts<input type="time" value={start} onChange={(e) => e.target.value && setStart(e.target.value)} /></label>
       <div className="field-label" style={{ marginTop: 10 }}>Where</div>
       <Chips options={LOCATIONS} value={loc} labels={LOCATION_LABEL} onChange={(v) => setLoc(v as Location)} />
       {clash && <p className="small warn">Overlaps {blockText(clash)}.</p>}
       {day && <p className="small muted">{fmtRange({ start, end })} · sunset about {fmtTime(day.sunset)}</p>}
-      <button className="primary wide" onClick={() => onPick({ date, start, location: loc })}>Add practice</button>
+      <button className="primary wide" onClick={() => onPick({ date, start, location: loc })}>{drills.length ? "Add to her schedule" : "Add practice"}</button>
     </Sheet>
   );
 }
@@ -316,9 +322,11 @@ export function PlanPractices({ d, today, load }: { d: WeekRes; today: string; l
   const [err, setErr] = useState("");
   const planned = d.sessions.filter((s) => s.status !== "skipped");
   const need = Math.max(0, d.settings.perWeek - planned.length);
+  const [drillsFor, setDrillsFor] = useState<Exercise[]>([]);
   async function pick(x: { date: string; start: string; location: Location }) {
     try {
-      const r = await api<{ session: Session }>(`/api/practice`, { body: { action: "pick", ...x } });
+      const r0 = await api<{ session: Session }>(`/api/practice`, { body: { action: "pick", ...x } });
+      const r = { session: await addPlannedDrills(null, r0.session, drillsFor) };
       window.location.href = `/w/practice/${r.session.date}.${r.session.id}`;
     } catch (e) { setErr((e as Error).message); }
   }
@@ -336,12 +344,12 @@ export function PlanPractices({ d, today, load }: { d: WeekRes; today: string; l
       ))}
       <div className="row" style={{ gap: 8 }}>
         <button className="small" style={{ flex: 1 }} onClick={() => setSheet("custom")}>+ Another time</button>
-        <button className="small" style={{ flex: 1 }} onClick={() => setSheet("drills")}>Drill library</button>
+        <button className="small" style={{ flex: 1 }} onClick={() => setSheet("drills")}>Plan from drills</button>
         <button className="small" style={{ flex: 1 }} onClick={() => setSheet("settings")}>Settings</button>
       </div>
       {sheet === "settings" && <PracticeSettingsSheet athleteId={d.athlete.id} s={d.settings} dadName="you" onClose={() => setSheet(null)} onSaved={load} />}
-      {sheet === "drills" && <DrillLibrary athleteId={d.athlete.id} onClose={() => setSheet(null)} />}
-      {sheet === "custom" && <CustomPick days={d.days} minutes={d.settings.minutes} today={today} onPick={(x) => { setSheet(null); pick(x); }} onClose={() => setSheet(null)} />}
+      {sheet === "drills" && <DrillLibrary athleteId={d.athlete.id} onPlan={(x) => { setDrillsFor(x); setSheet("custom"); }} onClose={() => setSheet(null)} />}
+      {sheet === "custom" && <CustomPick days={d.days} minutes={d.settings.minutes} today={today} drills={drillsFor} onPick={(x) => { setSheet(null); pick(x); }} onClose={() => { setSheet(null); setDrillsFor([]); }} />}
     </section>
   );
 }
@@ -355,4 +363,15 @@ function SpChip({ sl, athleteId, dragging, onHold }: { sl: Slot; athleteId: stri
       {sl.done ? "✓ " : ""}Spencer · Wk {sl.week} Day {sl.day} · {sl.lower ? "Lower" : "Upper"}{sl.moved ? " (moved)" : ""}
     </button>
   );
+}
+
+/** Put the drills picked in the library into a just-created practice (named for them). */
+async function addPlannedDrills(athleteId: string | null, s: Session, drills: Exercise[]): Promise<Session> {
+  if (!drills.length) return s;
+  const plan = { key: "practice", name: drills.length === 1 ? drills[0].name : drills.some((e) => e.tags.includes("hitting")) ? "Hitting practice" : "Practice",
+    purpose: "", estMinutes: s.minutes, exercises: drills.map(newTarget) };
+  const FOCUS_OF: Record<string, string> = { hitting: "Hitting", fielding: "Fielding", throwing: "Throwing / long toss", speed: "Base running" };
+  const focus = [...new Set(drills.flatMap((e) => e.tags.map((t) => FOCUS_OF[t]).filter(Boolean)))].slice(0, 4);
+  const r = await api<{ session?: Session }>(`/api/practice${athleteId ? `?athlete=${athleteId}` : ""}`, { body: { action: "update", id: s.id, date: s.date, plan, ...(focus.length ? { focus } : {}) } });
+  return r.session ?? { ...s, plan, planBy: "dad" };
 }
