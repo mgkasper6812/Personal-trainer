@@ -5,7 +5,7 @@ import { bad, body, handle, ok } from "@/lib/http";
 import { practicePair } from "@/lib/practice-data";
 import { youtubeId } from "@/lib/spencer-demos";
 import {
-  appsScript, connectScript, refreshOne, startOf, getSpencer, importSheet, progress, saveSpencer, sessionPlan, summaryFor, syncSheet, type SpencerRecord, resumeAt } from "@/lib/spencer-data";
+  appsScript, connectScript, refreshOne, startOf, getSpencer, importSheet, progress, saveSpencer, sessionPlan, summaryFor, syncSheet, type SpencerRecord, resumeAt, moveSession } from "@/lib/spencer-data";
 
 export const maxDuration = 120;
 
@@ -67,10 +67,11 @@ export const POST = handle(async (req) => {
     const rec = await getSpencer(athlete.id);
     if (!rec) return bad("No plan yet");
     const k = String(b.session ?? ""); if (!/^w\dd\d$/.test(k)) return bad("Bad session");
-    const moves = { ...(rec.moves ?? {}) };
-    if (typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.date)) moves[k] = b.date; else delete moves[k];
-    await saveSpencer(athlete.id, { ...rec, moves });
-    return ok({ ok: true });
+    const date = typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : null;
+    const today = typeof b.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.today) ? b.today : new Date().toISOString().slice(0, 10);
+    let r; try { r = await moveSession(athlete.id, rec, k, date, today); } catch (e) { return bad((e as Error).message); }
+    if (!b.preview) await saveSpencer(athlete.id, r.rec);
+    return ok({ ok: true, before: r.before, after: r.after });
   }
   if (b.action === "sync") { const s = await syncSheet(athlete.id); return ok({ sync: s, ...(await view(await getSpencer(athlete.id), athlete.id, actsAsParent(me))) }); }
 
@@ -93,7 +94,7 @@ export const POST = handle(async (req) => {
   }
   if (b.action === "start") {
     const d = typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : null;
-    await saveSpencer(athlete.id, { ...rec, startDate: d, moves: {} });
+    await saveSpencer(athlete.id, { ...rec, startDate: d, moves: {}, held: {} });
     return ok(await view(await getSpencer(athlete.id), athlete.id, true));
   }
   if (b.action === "days") {
@@ -110,8 +111,9 @@ export const POST = handle(async (req) => {
     const covered = Object.fromEntries(Object.entries(rec.covered ?? {}).filter(([kk, c]) => c.how === "gym" && c.date !== date && kk !== k));
     if (k) covered[k] = { date, how: "gym" };
     const moves = { ...(rec.moves ?? {}) }; if (k) delete moves[k];
+    const held = { ...(rec.held ?? {}) }; if (k) delete held[k];
     const order = (rec.order ?? []).filter((x) => x !== k);
-    await saveSpencer(athlete.id, { ...rec, covered, moves, order });
+    await saveSpencer(athlete.id, { ...rec, covered, moves, held, order });
     return ok({ ok: true });
   }
   if (b.action === "resume") {

@@ -10,7 +10,7 @@ import { Sheet, UsualWeekEditor } from "./ScheduleEditor";
 import StartSession from "./StartSession";
 import ActivityLog from "./ActivityLog";
 import { PlanPractices, type WeekRes } from "./Week";
-import { MoveDay } from "./WorkoutPage";
+import { ConfirmMove, MoveDay } from "./WorkoutPage";
 import { IconChevron } from "./icons";
 
 const D3 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -26,6 +26,8 @@ export default function Train({ d, today, load, setMonday, err }: { d: WeekRes; 
   const [school, setSchool] = useState(false);
   const [menu, setMenu] = useState<null | "menu" | "usual" | "events" | "calendar" | "start">(null);
   const [move, setMove] = useState<AgendaItem | null>(null);
+  const [drop, setDrop] = useState<{ y: AgendaItem; date: string } | null>(null);
+  const drag = useDragMove(today, (y, date) => (date && date !== y.date ? setDrop({ y, date }) : setMove(y)));
   const sunday = addDaysLocal(d.monday, 6);
   const loadItems = useCallback(() => api<{ items: AgendaItem[] }>(`/api/w?from=${d.monday}&to=${sunday}&today=${today}`).then((r) => setItems(r.items), () => setItems([])), [d.monday, sunday, today]);
   useEffect(() => { loadItems(); }, [loadItems]);
@@ -58,7 +60,7 @@ export default function Train({ d, today, load, setMonday, err }: { d: WeekRes; 
             {Array.from({ length: 7 }, (_, i) => addDaysLocal(d.monday, i)).map((x) => {
               const its = (items ?? []).filter((y) => y.date === x && y.type !== "school" && y.type !== "event");
               return (
-                <button key={x} className={x === today ? "on" : ""} onClick={() => document.getElementById(`ag-${x}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+                <button key={x} data-drop={x >= today ? x : undefined} className={`${x === today ? "on" : ""} ${drag.over === x ? "drop-over" : ""}`} onClick={() => document.getElementById(`ag-${x}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
                   <span>{D1[dow(x)]}</span><b>{Number(x.slice(8))}</b>
                   <span className="dots">{its.length ? its.slice(0, 3).map((y, k) => <i key={k} className={`t-${y.type} ${y.done ? "f" : ""}`} />) : <i className="none" />}</span>
                 </button>
@@ -88,15 +90,16 @@ export default function Train({ d, today, load, setMonday, err }: { d: WeekRes; 
               const its = items.filter((y) => y.date === x && (school || y.type !== "school"));
               const past = x < today;
               return (
-                <div key={x} id={`ag-${x}`} className={`ag-day ${x === today ? "today" : ""} ${past ? "past" : ""}`}>
+                <div key={x} id={`ag-${x}`} data-drop={past ? undefined : x} className={`ag-day ${x === today ? "today" : ""} ${past ? "past" : ""} ${drag.over === x ? "drop-over" : ""} ${drag.item?.date === x ? "drop-from" : ""}`}>
                   <div className="ag-head"><b>{D3[dow(x)]}</b><span>{short(x)}{x === today ? " · today" : ""}</span></div>
-                  {its.length ? its.map((y) => <AgendaRow key={y.key} y={y} onHold={y.type === "sp" && !y.done ? () => setMove(y) : undefined} />) : <p className="small muted" style={{ margin: "2px 0 0" }}>Free</p>}
+                  {its.length ? its.map((y) => <AgendaRow key={y.key} y={y} dragging={drag.item?.key === y.key} onHold={y.type === "sp" && !y.done ? (pt) => drag.start(y, pt) : undefined} />) : <p className="small muted" style={{ margin: "2px 0 0" }}>Free</p>}
                 </div>
               );
             })}
           </section>
         )}
-        <p className="small muted">Tap a session for its plan, videos and notes. Hold a Spencer session to move it.</p>
+        <p className="small muted">Tap a session for its plan, videos and notes. Hold a Spencer session, then drag it to another day.</p>
+        {drag.item && <div className="drag-ghost" style={{ left: drag.pt.x, top: drag.pt.y }}>{drag.item.title}{drag.over && drag.over !== drag.item.date ? ` → ${D3[dow(drag.over)]} ${short(drag.over)}` : ""}</div>}
       </>)}
 
       {seg === "log" && <ActivityLog />}
@@ -117,16 +120,22 @@ export default function Train({ d, today, load, setMonday, err }: { d: WeekRes; 
       {menu === "events" && <Sheet title="Tournaments & showcases" onClose={() => setMenu(null)}><EventsCard /></Sheet>}
       {menu === "calendar" && <Sheet title="iPhone calendar" onClose={() => setMenu(null)}><CalendarLink athleteId={d.athlete.id} dad={false} /></Sheet>}
       {menu === "start" && <StartSession onClose={() => setMenu(null)} />}
+      {drop && <ConfirmMove ref_={drop.y.key.slice(3)} date={drop.date} athleteId={d.athlete.id} onClose={() => setDrop(null)} onSaved={reload} />}
       {move && <MoveDay current={move.date} ref_={move.key.slice(3)} moved={!!move.moved} athleteId={d.athlete.id} onClose={() => setMove(null)} onSaved={reload} />}
     </main>
   );
 }
 
-function AgendaRow({ y, onHold }: { y: AgendaItem; onHold?: () => void }) {
+function AgendaRow({ y, onHold, dragging }: { y: AgendaItem; onHold?: (pt: { x: number; y: number }) => void; dragging?: boolean }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
-  const start = () => { if (!onHold) return; held.current = false; timer.current = setTimeout(() => { held.current = true; navigator.vibrate?.(15); onHold(); }, 450); };
-  const stop = () => { if (timer.current) clearTimeout(timer.current); };
+  const at = useRef({ x: 0, y: 0 });
+  const start = (e: React.PointerEvent) => {
+    if (!onHold) return; held.current = false; at.current = { x: e.clientX, y: e.clientY };
+    timer.current = setTimeout(() => { held.current = true; navigator.vibrate?.(15); onHold(at.current); }, 400);
+  };
+  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
+  const moved = (e: React.PointerEvent) => { if (timer.current && Math.hypot(e.clientX - at.current.x, e.clientY - at.current.y) > 10) stop(); };
   const inner = (<>
     <span className="at-when">{y.start ? fmtT(y.start) : y.type === "event" ? "All day" : "Any time"}</span>
     <span className={`at-bar t-${y.type}`} />
@@ -135,7 +144,7 @@ function AgendaRow({ y, onHold }: { y: AgendaItem; onHold?: () => void }) {
   </>);
   if (!y.href) return <div className={`at-row ${y.type === "school" ? "school" : ""}`}>{inner}</div>;
   return (
-    <Link href={y.href} className="at-row" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onContextMenu={(e) => { if (onHold) e.preventDefault(); }}
+    <Link href={y.href} className={`at-row ${onHold ? "draggable" : ""} ${dragging ? "dragging" : ""}`} onPointerDown={start} onPointerMove={moved} onPointerUp={stop} onPointerCancel={stop} onContextMenu={(e) => { if (onHold) e.preventDefault(); }}
       onClick={(e) => { if (held.current) { e.preventDefault(); held.current = false; } }}>{inner}</Link>
   );
 }
@@ -168,3 +177,52 @@ function Program() {
   );
 }
 
+
+/**
+ * Hold-and-drag for her sessions: after the hold, the finger carries the session; the day under it lights up
+ * (agenda days and the week strip are drop targets), the page scrolls near the edges, and letting go asks to confirm.
+ * Letting go on the same day (or off any day) opens the day picker instead.
+ */
+function useDragMove(today: string, onDrop: (y: AgendaItem, date: string | null) => void) {
+  const [item, setItem] = useState<AgendaItem | null>(null);
+  const [pt, setPt] = useState({ x: 0, y: 0 });
+  const [over, setOver] = useState<string | null>(null);
+  const live = useRef<{ item: AgendaItem; x: number; y: number; over: string | null } | null>(null);
+  const cb = useRef(onDrop); cb.current = onDrop;
+  const hit = (x: number, y: number) => {
+    const el = document.elementFromPoint(x, y)?.closest("[data-drop]") as HTMLElement | null;
+    const d = el?.dataset.drop ?? null;
+    return d && d >= today ? d : null;
+  };
+  useEffect(() => {
+    if (!item) return;
+    let raf = 0;
+    const moveTo = (x: number, y: number) => { const l = live.current; if (!l) return; l.x = x; l.y = y; l.over = hit(x, y); setPt({ x, y }); setOver(l.over); };
+    const tm = (e: TouchEvent) => { e.preventDefault(); const t = e.touches[0]; if (t) moveTo(t.clientX, t.clientY); };
+    const pm = (e: PointerEvent) => { if (e.pointerType === "mouse") moveTo(e.clientX, e.clientY); };
+    const end = () => { const l = live.current; live.current = null; setItem(null); setOver(null); if (l) cb.current(l.item, l.over); };
+    const tick = () => {
+      const l = live.current;
+      if (l) {
+        const edge = l.y < 90 ? -12 : l.y > window.innerHeight - 150 ? 12 : 0;
+        if (edge) { window.scrollBy(0, edge); l.over = hit(l.x, l.y); setOver(l.over); }
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    window.addEventListener("touchmove", tm, { passive: false });
+    window.addEventListener("pointermove", pm);
+    window.addEventListener("touchend", end); window.addEventListener("touchcancel", end); window.addEventListener("pointerup", end);
+    document.documentElement.classList.add("is-dragging");
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("touchmove", tm); window.removeEventListener("pointermove", pm);
+      window.removeEventListener("touchend", end); window.removeEventListener("touchcancel", end); window.removeEventListener("pointerup", end);
+      document.documentElement.classList.remove("is-dragging");
+    };
+  }, [item]); // eslint-disable-line react-hooks/exhaustive-deps
+  return {
+    item, pt, over,
+    start: (y: AgendaItem, p: { x: number; y: number }) => { live.current = { item: y, x: p.x, y: p.y, over: y.date }; setPt(p); setOver(y.date); setItem(y); },
+  };
+}

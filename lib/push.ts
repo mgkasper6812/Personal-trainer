@@ -1,6 +1,7 @@
 import { athleteMorning, motivationPush, unloggedNudge } from "./motivation";
 import * as webpush from "web-push";
 import { listUsers } from "./auth";
+import { idleNudge } from "./active";
 import { getCheckIn, getEvening, getMealPlan, getProfile, getProgram, getRecipe } from "./data";
 import { db } from "./db";
 import { addDays, mondayOf } from "./dates";
@@ -126,6 +127,8 @@ export async function dispatch(now = new Date()) {
       await db().set(key, true); // mark first so a slow send can't double-fire
       if (msg) results.push(`${user.name}:${d.kind}:${await send(user.id, msg)}`);
     }
+    // a workout left open (forgot to tap Finish): "still going?"
+    { const msg = await idleNudge(user.id, prefs.tz, now.getTime()).catch(() => null); if (msg) results.push(`${user.name}:idle:${await send(user.id, msg)}`); }
     // her side: smart motivation (one a day at most, each with a real reason) and the unlogged-session nudge
     if (user.role === "athlete") {
       for (const [kind, fn] of [["motiv", motivationPush], ["evening-sp", unloggedNudge]] as const) {

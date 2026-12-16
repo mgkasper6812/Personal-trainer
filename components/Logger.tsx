@@ -38,6 +38,8 @@ function beep() {
   } catch {}
 }
 
+const IDLE_MS = 30 * 60000; // matches the server's "still going?" push
+
 export default function Logger() {
   const [w, setW] = useState<ActiveWorkout | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -54,7 +56,7 @@ export default function Logger() {
 
   useEffect(() => { setW(loadActive()); setLoaded(true); }, []);
   const update = useCallback((fn: (w: ActiveWorkout) => ActiveWorkout) => {
-    setW((cur) => { if (!cur) return cur; const next = fn(cur); saveActive(next); return next; });
+    setW((cur) => { if (!cur) return cur; const next = { ...fn(cur), lastAt: Date.now() }; saveActive(next); return next; });
   }, []);
 
   // Previous performance for each exercise
@@ -147,13 +149,13 @@ export default function Logger() {
   const restLeft = w.restEndsAt ? (w.restEndsAt - now) / 1000 : 0;
 
   /** Live: when you started → now. Already done: the time and length you entered (or the screenshot's). */
-  function times() {
-    if (!past) return { startedAt: w!.startedAt || new Date().toISOString(), endedAt: new Date().toISOString() };
+  function times(endAt?: number) {
+    if (!past) return { startedAt: w!.startedAt || new Date().toISOString(), endedAt: new Date(endAt ?? Date.now()).toISOString() };
     const mins = w!.past?.minutes ?? w!.watch?.durationMin ?? estMin;
     const start = new Date(`${w!.date}T${w!.past?.start ?? "12:00"}:00`);
     return { startedAt: start.toISOString(), endedAt: new Date(start.getTime() + mins * 60000).toISOString() };
   }
-  async function finish() {
+  async function finish(endAt?: number) {
     if (!w) return;
     const open = w.exercises.flatMap((e) => e.sets).filter((s) => !s.done).length;
     if (!doneSets.length) return setErr("Tick off at least one set first — or discard the workout.");
@@ -161,7 +163,7 @@ export default function Logger() {
     setSaving(true); setErr("");
     try {
       const body: Partial<Workout> = {
-        id: w.id, date: w.date, name: w.name, routineKey: w.routineKey, ...times(),
+        id: w.id, date: w.date, name: w.name, routineKey: w.routineKey, ...times(endAt),
         notes: w.notes, watch: w.watch,
         exercises: w.exercises.map(({ target: _t, hint: _h, section: _s, plan: _p, ...e }) => ({ ...e, sets: e.sets.filter((s) => s.done) }))
           // Spencer's plan: keep skipped exercises (no sets) so his sheet can show "skipped"
@@ -192,9 +194,21 @@ export default function Logger() {
             <span className="display">{past ? `Already done${w.past?.minutes ? ` · ${w.past.minutes} min` : ""}` : started ? fmtClock(elapsed) : "Not started"}</span><span>{doneSets.length} set{doneSets.length === 1 ? "" : "s"}</span>{volume > 0 && <span>{volume.toLocaleString()} lb</span>}
           </div>
         </div>
-        <button className="primary" onClick={finish} disabled={saving}>{saving ? "Saving…" : past ? "Save" : "Finish"}</button>
+        <button className="primary" onClick={() => finish()} disabled={saving}>{saving ? "Saving…" : past ? "Save" : "Finish"}</button>
       </div>
       {err && <p className="error">{err}</p>}
+
+      {/* left open by mistake? finish it when she actually stopped */}
+      {started && !past && w.lastAt && now - w.lastAt > IDLE_MS && w.lastAt > Date.parse(w.startedAt) && (
+        <section className="card idle-card">
+          <b>Still going?</b>
+          <p className="small muted" style={{ margin: "4px 0 10px" }}>Nothing logged since {new Date(w.lastAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}{new Date(w.lastAt).toDateString() !== new Date(now).toDateString() ? ` on ${new Date(w.lastAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}` : ""}.</p>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="primary" style={{ flex: 1 }} disabled={saving} onClick={() => finish(w.lastAt)}>Finish at {new Date(w.lastAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</button>
+            <button style={{ flex: 1 }} onClick={() => update((x) => x)}>Keep going</button>
+          </div>
+        </section>
+      )}
 
       {!started && !past && (
         <section className="card start-panel">

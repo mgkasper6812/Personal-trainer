@@ -26,6 +26,7 @@ export type SpencerRecord = {
   exerciseIds: Record<string, string>; // BlockEx.key → exercise id
   done: Record<string, string>; // "w1d1" → workout id
   moves?: Record<string, string>; // "w1d2" → date she/Dad moved it to
+  held?: Record<string, string>; // sessions kept on their day when another one was moved (not shown as "moved")
   startDate?: string | null; // first day of home sessions (defaults to "Date Start" on his sheet)
   order?: string[]; // custom session order when real life went out of sequence (e.g. ["w1d4","w1d1","w1d2"]); the rest follow in order
   days?: number[]; // weekdays Spencer set for her sessions (0 = Sun … 6 = Sat); empty/missing = app picks the best days
@@ -214,7 +215,7 @@ export function resumeAt(rec: SpencerRecord, nextKey: string, date: string, gym:
   if (caughtUp) for (const k of keys.slice(0, at)) if (!rec.done[k] && !covered[k]) covered[k] = { date: null, how: "gym" };
   const earlier = keys.slice(0, at).filter((k) => !rec.done[k] && !covered[k]);
   const begin = startOf(rec);
-  return { ...rec, covered, order: [nextKey, ...earlier], moves: { [nextKey]: date }, startDate: begin && begin <= date ? begin : date };
+  return { ...rec, covered, order: [nextKey, ...earlier], moves: { [nextKey]: date }, held: {}, startDate: begin && begin <= date ? begin : date };
 }
 export const routineKeyFor = (rec: SpencerRecord, week: number, day: number) => `sp:${rec.blockId}:${dayKey(week, day)}`;
 export function parseRoutineKey(k: string | null | undefined) {
@@ -559,57 +560,62 @@ export async function planWeeks(athleteId: string, rec: SpencerRecord, monday: s
       .map((x) => ({ ...x, date: doneDates[x.key], done: true, moved: false }));
     const begin = startOf(rec);
     const fixed7 = rec.days?.length ? new Set(rec.days) : null; // Spencer's set days: sessions go only there (a moved session keeps its day)
-    const movedTo = new Set(Object.values(rec.moves ?? {}));
+    const movedTo = new Set([...Object.values(rec.moves ?? {}), ...Object.values(rec.held ?? {})]);
     const open = dates.filter((d) => d >= today && (!begin || d >= begin) && !doneHere.some((x) => x.date === d)
       && (!fixed7 || fixed7.has(new Date(`${d}T12:00:00Z`).getUTCDay()) || movedTo.has(d)));
     const room = Math.max(0, perWeek - doneHere.length);
-    const want = queue.slice(0, Math.min(room, open.length));
-    // moved sessions keep their day (if it's in this week and still open)
-    // never skip, never reorder: a pin only holds while everything before it is placed earlier; otherwise it pushes back with the rest
-    const pinned: typeof want = [];
-    let last = "";
-    for (const x of want) {
-      const d = rec.moves?.[x.key];
-      if (!d || !open.includes(d) || d <= last) break;
-      pinned.push(x); last = d;
-    }
-    const free = want.filter((x) => !pinned.includes(x));
-    const freeDates = open.filter((d) => d > last);
+    // a session pinned to a later week holds the line: it, and everything after it, waits for that week
+    const pinOf = (k: string) => rec.moves?.[k] ?? rec.held?.[k] ?? null;
+    const cut = queue.findIndex((x) => { const p = pinOf(x.key); return !!p && p >= addD(m, 7); });
+    const want = (cut < 0 ? queue : queue.slice(0, cut)).slice(0, Math.min(room, open.length));
+    // pins (moved by hand, or held where they were when another one moved) keep their day while it's open and in sequence
+    const pins = new Map<string, string>();
+    { let last = ""; for (const x of want) { const d = pinOf(x.key); if (d && open.includes(d) && d > last) { pins.set(x.key, d); last = d; } } }
     const info = new Map(dates.concat(addD(m, 7)).map((d) => [d, dayInfo(d)]));
     const gymHere = dates.filter((d) => info.get(d)!.blocks.some((b) => b.kind === "trainer") && !doneHere.some((x) => x.date === d) && !carry.some((x) => x.date === d));
-    // best in-order assignment of `free` to increasing dates
+    // best in-order assignment of the first n of `want` to increasing dates (pins fixed); the rest roll to next week
     let best: { score: number; pick: string[] } = { score: -Infinity, pick: [] };
-    const fixed = [...doneHere.map((x) => ({ date: x.date, lower: x.lower })), ...pinned.map((x) => ({ date: rec.moves![x.key], lower: x.lower }))];
-    // place the first n of `free` (in order); anything that doesn't fit well rolls to next week
-    const go = (i: number, from: number, pick: string[], score: number, n = free.length) => {
+    const fixed = doneHere.map((x) => ({ date: x.date, lower: x.lower }));
+    const nextPin = (i: number, n: number) => { for (let j = i + 1; j < n; j++) { const p = pins.get(want[j].key); if (p) return p; } return null; };
+    const go = (i: number, prev: string, pick: string[], score: number, n: number) => {
       if (i === n) {
-        const all = [...carry, ...fixed, ...pick.map((d, j) => ({ date: d, lower: free[j].lower }))].sort((a, b) => a.date.localeCompare(b.date));
-        score -= (free.length - n) * 5;
+        score -= want.slice(n).reduce((t, x) => t + (pins.has(x.key) ? 50 : 5), 0); // a dropped pin costs far more than a rolled session
         let pen = 0;
-        for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
-          const g = Math.abs(gap(all[a].date, all[b].date));
-          if (all[a].lower && all[b].lower && g <= 1) pen += 8;
-          if (g === 1) pen += 1; // prefer a day off between sessions
+        if (!fixed7) {
+          const all = [...carry, ...fixed, ...pick.map((d, j) => ({ date: d, lower: want[j].lower }))].sort((a, b) => a.date.localeCompare(b.date));
+          for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
+            const g = Math.abs(gap(all[a].date, all[b].date));
+            if (all[a].lower && all[b].lower && g <= 1) pen += 8;
+            if (g === 1) pen += 1; // prefer a day off between sessions
+          }
+          // never three of his sessions on three days in a row (gym days with him count)
+          for (let a = 0; a + 2 < all.length; a++) if (gap(all[a].date, all[a + 2].date) === 2) pen += 6;
+          // softer: avoid three in a row counting gym days with him (don't drop a session over it)
+          const withGym = [...all.map((x) => x.date), ...gymHere].sort();
+          for (let a = 0; a + 2 < withGym.length; a++) if (gap(withGym[a], withGym[a + 2]) === 2) pen += 2;
         }
-        // never three of his sessions on three days in a row (gym days with him count)
-        for (let a = 0; a + 2 < all.length; a++) if (gap(all[a].date, all[a + 2].date) === 2) pen += 6;
-        // softer: avoid three in a row counting gym days with him (don't drop a session over it)
-        const withGym = [...all.map((x) => x.date), ...gymHere].sort();
-        for (let a = 0; a + 2 < withGym.length; a++) if (gap(withGym[a], withGym[a + 2]) === 2) pen += 2;
         if (score - pen > best.score) best = { score: score - pen, pick: [...pick] };
         return;
       }
-      for (let k = from; k <= freeDates.length - (n - i); k++) {
-        const d = freeDates[k];
-        go(i + 1, k + 1, [...pick, d], score + dayScore(info.get(d)!, info.get(addD(d, 1)), free[i].lower), n);
+      const x = want[i], p = pins.get(x.key);
+      if (p) { if (p > prev) go(i + 1, p, [...pick, p], score, n); return; }
+      const hi = nextPin(i, n);
+      const taken = new Set(pins.values());
+      for (const d of open) {
+        if (taken.has(d) || d <= prev || (hi && d >= hi) || pick.includes(d)) continue;
+        // on Spencer's set days: earliest open day wins (a missed one pushes to the next)
+        go(i + 1, d, [...pick, d], score + (fixed7 ? -open.indexOf(d) * 0.01 : dayScore(info.get(d)!, info.get(addD(d, 1)), x.lower)), n);
       }
     };
-    if (fixed7) best = { score: 0, pick: freeDates.slice(0, free.length) }; // his days, in order; a missed one pushes to the next
-    else for (let n = free.length; n >= 0; n--) go(0, 0, [], 0, n);
-    const placed = [
-      ...pinned.map((x) => ({ ...x, date: rec.moves![x.key], done: false, moved: true })),
-      ...free.map((x, j) => ({ ...x, date: best.pick[j], done: false, moved: false })).filter((x) => x.date),
-    ];
+    // a pin that can't hold (a session before it has no day left ahead of it) gives way, and the run flows from there
+    for (;;) {
+      best = { score: -Infinity, pick: [] };
+      for (let n = want.length; n >= 0; n--) go(0, "", [], 0, n);
+      const lost = want.slice(best.pick.length).find((x) => pins.has(x.key));
+      if (!lost) break;
+      pins.delete(lost.key);
+    }
+    const placed = want.map((x, j) => ({ ...x, date: best.pick[j], done: false, moved: !!rec.moves?.[x.key] && best.pick[j] === rec.moves[x.key] })).filter((x) => x.date);
     const weekSlots = [...doneHere, ...placed].sort((a, b) => a.date.localeCompare(b.date));
     if (m === monday) out = weekSlots.map(({ key, week, day, title, lower, date, done, moved }) => ({ key, week, day, title, lower, date, done, moved }));
     queue = queue.filter((x) => !placed.some((y) => y.key === x.key));
@@ -641,4 +647,48 @@ export function startOf(rec: SpencerRecord): string | null {
   if (!m) return null;
   const y = m[3].length === 2 ? `20${m[3]}` : m[3];
   return `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+}
+
+/** Where each upcoming session sits now (key → date), from this week through `until`'s week. */
+async function upcomingDates(athleteId: string, rec: SpencerRecord, today: string, until: string) {
+  const out = new Map<string, string>();
+  for (let m = mondaysOf(today); m <= mondaysOf(until); m = addD(m, 7)) for (const s of await weekSlots(athleteId, rec, m, today)) if (!s.done) out.set(s.key, s.date);
+  return out;
+}
+
+/**
+ * Move one session to `date` (null = back to the suggested day). The others in the weeks it touches stay on their days;
+ * if it lands before (or on the day of) one that comes earlier in the sequence, it goes first from now on.
+ * Returns the new record and those weeks before and after, so the app can show what changes before saving.
+ */
+export async function moveSession(athleteId: string, rec: SpencerRecord, key: string, date: string | null, today: string) {
+  const seq = progress(rec).list.filter((x) => !x.done).map((x) => dayKey(x.week, x.day));
+  if (!seq.includes(key)) throw new Error("That session is already done.");
+  if (date && date < today) throw new Error("Pick today or a later day.");
+  const cur0 = await upcomingDates(athleteId, rec, today, addD(today, 21));
+  const from = cur0.get(key) ?? null;
+  const span = [from, date].filter((x): x is string => !!x);
+  const cur = span.some((d) => d > addD(today, 21)) ? await upcomingDates(athleteId, rec, today, span.sort().at(-1)!) : cur0;
+  const moves = { ...(rec.moves ?? {}) }, held = { ...(rec.held ?? {}) };
+  let order = rec.order;
+  if (!date) { delete moves[key]; delete held[key]; }
+  else {
+    const weeks = new Set(span.map(mondaysOf));
+    for (const k of seq) {
+      const d = cur.get(k);
+      if (k === key || !d || !weeks.has(mondaysOf(d))) continue;
+      if (d === date) { delete moves[k]; delete held[k]; continue; } // whatever was on that day makes room
+      if (!moves[k]) held[k] = d;
+    }
+    moves[key] = date; delete held[key];
+    // keep the sequence matching the calendar: it goes ahead of anything that now sits on or after its day
+    const rest = seq.filter((k) => k !== key);
+    const at = rest.findIndex((k) => (cur.get(k) ?? "9999") >= date);
+    const next = at < 0 ? [...rest, key] : [...rest.slice(0, at), key, ...rest.slice(at)];
+    if (next.join() !== seq.join()) order = next;
+  }
+  const after: SpencerRecord = { ...rec, moves, held, order };
+  const weeks = [...new Set([from, date, today].filter((x): x is string => !!x).map(mondaysOf))].sort();
+  const view = async (r: SpencerRecord) => (await Promise.all(weeks.map((m) => weekSlots(athleteId, r, m, today)))).flat();
+  return { rec: after, before: await view(rec), after: await view(after) };
 }

@@ -26,6 +26,7 @@ export type ActiveWorkout = {
   restTotal: number;
   notes: string;
   watch?: import("./types").Workout["watch"];
+  lastAt?: number; // last time she did anything in it (ms) — for "still going?" and "finish at the last set"
 };
 
 const LEGACY_KEY = "ft-active-workout";
@@ -48,6 +49,20 @@ export function loadActive(): ActiveWorkout | null {
 }
 export function saveActive(w: ActiveWorkout | null) {
   try { const KEY = keyFor(); w ? localStorage.setItem(KEY, JSON.stringify(w)) : localStorage.removeItem(KEY); } catch {}
+  beat(w);
+}
+
+// Tell the server a live workout is open (and when she last touched it) so a forgotten one gets a "still going?" push.
+let beatTimer: ReturnType<typeof setTimeout> | null = null;
+function beat(w: ActiveWorkout | null) {
+  if (typeof window === "undefined" || document.documentElement.dataset.viewing === "1") return; // Dad looking at her app doesn't count
+  if (beatTimer) clearTimeout(beatTimer);
+  const live = w && w.startedAt && w.mode !== "past";
+  beatTimer = setTimeout(() => {
+    fetch("/api/active", live
+      ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: w!.id, name: w!.name, startedAt: w!.startedAt, lastAt: w!.lastAt ?? Date.now() }), keepalive: true }
+      : { method: "DELETE", keepalive: true }).catch(() => {});
+  }, live ? 2000 : 0);
 }
 
 export const columns = (kind: ExerciseKind): { key: keyof LoggedSet; label: string; step?: number }[] => {

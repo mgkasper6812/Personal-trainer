@@ -7,22 +7,24 @@ import { api } from "@/lib/client";
 import { getExercise } from "@/lib/exercises";
 import type { Workout } from "@/lib/types";
 import { fmtClock, formatSet } from "@/lib/workout-client";
-import { NumberInput } from "./ui";
 import { IconTrophy, IconWatch } from "./icons";
 
 export const SHORTCUT_NAME = "Trainer Watch Sync";
 
 export default function WorkoutDetail({ id, viewUser, justFinished }: { id: string; viewUser: string | null; justFinished: boolean }) {
-  const [r, setR] = useState<{ workout: Workout; self: boolean } | null>(null);
+  const [r, setR] = useState<{ workout: Workout; self: boolean; canEditTime?: boolean } | null>(null);
   const [err, setErr] = useState("");
-  const [editTime, setEditTime] = useState<{ start: string; minutes: number | null } | null>(null);
+  const [editTime, setEditTime] = useState<{ start: string; end: string } | null>(null);
   const [fb, setFb] = useState<{ message: string; replies: string[] } | null | "loading">(null);
   useEffect(() => {
     if (viewUser) return;
     setFb("loading");
     api<{ note: { message: string; replies: string[] } }>(`/api/workouts/${id}/feedback`).then((x) => setFb(x.note), () => setFb(null));
   }, [id, viewUser]);
-  useEffect(() => { api<{ workout: Workout; self: boolean }>(`/api/workouts/${id}${viewUser ? `?user=${viewUser}` : ""}`).then(setR, (e) => setErr(e.message)); }, [id, viewUser]);
+  useEffect(() => { api<{ workout: Workout; self: boolean; canEditTime?: boolean }>(`/api/workouts/${id}${viewUser ? `?user=${viewUser}` : ""}`).then(setR, (e) => setErr(e.message)); }, [id, viewUser]);
+  // /history/<id>?edit=time opens the time editor straight away (from "Edit time" on the session page)
+  const wantEdit = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("edit") === "time";
+  useEffect(() => { if (r && wantEdit && (r.self || r.canEditTime) && !editTime) openEdit(); }, [r]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!r) return <main>{err ? <p className="error">{err}</p> : <p className="muted"><span className="spinner" />Loading…</p>}</main>;
   const w = r.workout;
   const dur = (Date.parse(w.endedAt) - Date.parse(w.startedAt)) / 1000;
@@ -36,12 +38,19 @@ export default function WorkoutDetail({ id, viewUser, justFinished }: { id: stri
     const x = await api<{ workout: Workout }>(`/api/workouts/${w.id}`, { method: "PATCH", body: { watch: v ?? null } });
     setR({ ...r!, workout: x.workout });
   }
+  const hm = (iso: string) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  function openEdit() { const x = r!.workout; setEditTime({ start: hm(x.startedAt), end: hm(x.endedAt) }); }
+  // start on the workout's day; an end earlier than the start means it ran past midnight
+  const editSpan = (() => {
+    if (!editTime) return null;
+    const s0 = new Date(`${w.date}T${editTime.start}:00`), e0 = new Date(`${w.date}T${editTime.end}:00`);
+    if (e0 <= s0) e0.setDate(e0.getDate() + 1);
+    return { start: s0, end: e0, minutes: Math.round((e0.getTime() - s0.getTime()) / 60000) };
+  })();
   async function saveTime() {
-    if (!editTime?.minutes) return;
-    const day = w.date;
-    const start = new Date(`${day}T${editTime.start}:00`);
+    if (!editSpan) return;
     try {
-      const x = await api<{ workout: Workout }>(`/api/workouts/${w.id}`, { method: "PATCH", body: { startedAt: start.toISOString(), endedAt: new Date(start.getTime() + editTime.minutes * 60000).toISOString() } });
+      const x = await api<{ workout: Workout }>(`/api/workouts/${w.id}${viewUser ? `?user=${viewUser}` : ""}`, { method: "PATCH", body: { startedAt: editSpan.start.toISOString(), endedAt: editSpan.end.toISOString() } });
       setR({ ...r!, workout: x.workout }); setEditTime(null);
     } catch (e) { setErr((e as Error).message); }
   }
@@ -63,8 +72,8 @@ export default function WorkoutDetail({ id, viewUser, justFinished }: { id: stri
       })()}
       <p className="small muted" style={{ marginTop: 0 }}>{new Date(w.startedAt).toLocaleString(undefined, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</p>
       <div className="stats">
-        <div className="stat"><b>{fmtClock(dur)}</b>time{r.self && <button className="link small" style={{ display: "block", margin: "2px auto 0", minHeight: 0, padding: 0 }}
-          onClick={() => { const s = new Date(w.startedAt); setEditTime({ start: `${String(s.getHours()).padStart(2, "0")}:${String(s.getMinutes()).padStart(2, "0")}`, minutes: Math.max(1, Math.round(dur / 60)) }); }}>Edit</button>}</div>
+        <div className="stat"><b>{fmtClock(dur)}</b>time{(r.self || r.canEditTime) && <button className="link small" style={{ display: "block", margin: "2px auto 0", minHeight: 0, padding: 0 }}
+          onClick={openEdit}>Edit</button>}</div>
         <div className="stat"><b>{w.stats.sets}</b>sets</div>
         {w.stats.volume > 0 && <div className="stat"><b>{w.stats.volume.toLocaleString()}</b>lb volume</div>}
       </div>
@@ -74,10 +83,11 @@ export default function WorkoutDetail({ id, viewUser, justFinished }: { id: stri
           <span className="eyebrow">Edit time</span>
           <div className="row" style={{ gap: 10, flexWrap: "nowrap", marginTop: 8 }}>
             <label className="small" style={{ flex: 1 }}>Started at<input type="time" value={editTime.start} onChange={(e) => e.target.value && setEditTime({ ...editTime, start: e.target.value })} /></label>
-            <label className="small" style={{ flex: 1 }}>Minutes<NumberInput value={editTime.minutes} decimals={0} onChange={(v) => setEditTime({ ...editTime, minutes: v })} /></label>
+            <label className="small" style={{ flex: 1 }}>Ended at<input type="time" value={editTime.end} onChange={(e) => e.target.value && setEditTime({ ...editTime, end: e.target.value })} /></label>
           </div>
+          {editSpan && <p className={`small ${editSpan.minutes > 240 ? "warn" : "muted"}`} style={{ margin: "6px 0 0" }}>{Math.floor(editSpan.minutes / 60) ? `${Math.floor(editSpan.minutes / 60)} h ` : ""}{editSpan.minutes % 60} min{editSpan.end.getDate() !== editSpan.start.getDate() ? " (past midnight)" : ""}</p>}
           <div className="row" style={{ gap: 8, marginTop: 10 }}>
-            <button className="primary" onClick={saveTime} disabled={!editTime.minutes}>Save time</button>
+            <button className="primary" onClick={saveTime} disabled={!editSpan || editSpan.minutes < 1 || editSpan.minutes > 720}>Save time</button>
             <button className="link" onClick={() => setEditTime(null)}>Cancel</button>
           </div>
           <p className="small muted" style={{ margin: "8px 0 0" }}>Or add the Watch / Strava screenshot below — it sets the real length automatically.</p>

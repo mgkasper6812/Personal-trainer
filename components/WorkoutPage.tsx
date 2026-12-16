@@ -94,6 +94,10 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
       {p.workout && (
         <section className="card">
           <div className="row between"><h2 style={{ margin: 0 }}>Logged</h2><Link href={`/history/${p.workout.id}${athleteId ? `?user=${athleteId}` : ""}`} className="small">Details &amp; edit ›</Link></div>
+          <p className="small muted" style={{ margin: "2px 0 8px" }}>
+            {new Date(p.workout.startedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}–{new Date(p.workout.endedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · {Math.round((Date.parse(p.workout.endedAt) - Date.parse(p.workout.startedAt)) / 60000)} min ·{" "}
+            <Link href={`/history/${p.workout.id}?edit=time${athleteId ? `&user=${athleteId}` : ""}`}>Edit time</Link>
+          </p>
           {p.workout.exercises.map((e, i) => {
             const x = getExercise(e.exerciseId);
             const sets = e.sets.filter((s) => s.type !== "warmup").map((s) => formatSet(x?.kind ?? "reps", s)).filter(Boolean);
@@ -208,19 +212,66 @@ function GymNotes({ type, refId, date, gym, worked, canEdit, dad, uq, onSaved }:
 }
 
 export function MoveDay({ current, ref_, moved, athleteId, onClose, onSaved }: { current: string | null; ref_: string; moved: boolean; athleteId: string; onClose: () => void; onSaved: () => void }) {
-  const [busy, setBusy] = useState(false);
+  const [to, setTo] = useState<string | null | undefined>(undefined); // undefined = still picking; null = back to the suggested day
   const today = localDate();
   const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() + i); return d.toLocaleDateString("en-CA"); });
-  async function move(date: string | null) {
-    setBusy(true);
-    try { await api(`/api/spencer?user=${athleteId}`, { body: { action: "move", session: ref_, date } }); onSaved(); onClose(); } catch { setBusy(false); }
-  }
+  if (to !== undefined) return <ConfirmMove ref_={ref_} date={to} athleteId={athleteId} onClose={onClose} onBack={() => setTo(undefined)} onSaved={onSaved} />;
   return (
     <Sheet title="Move this session" onClose={onClose}>
       <div className="chips">
-        {days.map((d) => <button key={d} disabled={busy} className={`chip ${d === current ? "on" : ""}`} onClick={() => move(d)}>{new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</button>)}
+        {days.map((d) => <button key={d} className={`chip ${d === current ? "on" : ""}`} disabled={d === current} onClick={() => setTo(d)}>{new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</button>)}
       </div>
-      {moved && <button className="wide" style={{ marginTop: 10 }} disabled={busy} onClick={() => move(null)}>Back to the suggested day</button>}
+      {moved && <button className="wide" style={{ marginTop: 10 }} onClick={() => setTo(null)}>Back to the suggested day</button>}
+    </Sheet>
+  );
+}
+
+type MoveSlot = { key: string; week: number; day: number; title: string; date: string; done: boolean };
+const longDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+const slotName = (x: { week: number; day: number }) => `Week ${x.week} Day ${x.day}`;
+
+/** Shows what a move changes (the app re-plans the rest) and saves it only when confirmed. */
+export function ConfirmMove({ ref_, date, athleteId, onClose, onBack, onSaved }: { ref_: string; date: string | null; athleteId: string; onClose: () => void; onBack?: () => void; onSaved: () => void }) {
+  const [prev, setPrev] = useState<{ before: MoveSlot[]; after: MoveSlot[] } | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const today = localDate();
+  useEffect(() => {
+    api<{ before: MoveSlot[]; after: MoveSlot[] }>(`/api/spencer?user=${athleteId}`, { body: { action: "move", session: ref_, date, today, preview: true } })
+      .then(setPrev, (e) => setErr((e as Error).message));
+  }, [ref_, date, athleteId, today]);
+  const was = (k: string, l: MoveSlot[]) => l.find((x) => x.key === k)?.date ?? null;
+  const me = prev?.before.find((x) => x.key === ref_) ?? prev?.after.find((x) => x.key === ref_);
+  const lands = prev ? was(ref_, prev.after) : null;
+  const changes = prev ? [...new Set([...prev.before, ...prev.after].filter((x) => !x.done && x.key !== ref_).map((x) => x.key))]
+    .map((k) => ({ x: [...prev.after, ...prev.before].find((y) => y.key === k)!, from: was(k, prev.before), to: was(k, prev.after) }))
+    .filter((c) => c.from !== c.to) : [];
+  const order = (l: MoveSlot[]) => l.filter((x) => !x.done).map((x) => x.key).join();
+  const reordered = prev && order(prev.before.filter((x) => prev.after.some((y) => y.key === x.key))) !== order(prev.after.filter((x) => prev.before.some((y) => y.key === x.key)));
+  async function save() {
+    setBusy(true); setErr("");
+    try { await api(`/api/spencer?user=${athleteId}`, { body: { action: "move", session: ref_, date, today } }); onSaved(); onClose(); }
+    catch (e) { setErr((e as Error).message); setBusy(false); }
+  }
+  return (
+    <Sheet title={me ? `Move ${slotName(me)}?` : "Move this session?"} onClose={onClose}>
+      {err ? <p className="error">{err}</p> : !prev ? <p className="muted small"><span className="spinner" />Checking the week…</p> : (<>
+        <p style={{ marginTop: 0 }}>
+          {me ? <b>{slotName(me)} · {me.title}</b> : "This session"} {date ? <>to <b>{longDay(date)}</b></> : <>back to the suggested day{lands ? <> (<b>{longDay(lands)}</b>)</> : null}</>}
+          {date && lands !== date ? <span className="warn small"> — that day can&rsquo;t take it, so it lands {lands ? longDay(lands) : "later"}.</span> : null}
+        </p>
+        {changes.length ? (<>
+          <p className="small muted" style={{ marginBottom: 4 }}>Also changes:</p>
+          <ul className="small" style={{ margin: "0 0 8px", paddingLeft: 18 }}>
+            {changes.map((c) => <li key={c.x.key}>{slotName(c.x)}: {c.from ? longDay(c.from) : "later"} → {c.to ? longDay(c.to) : "next week"}</li>)}
+          </ul>
+        </>) : <p className="small muted">Nothing else moves.</p>}
+        {reordered && <p className="small warn">This changes the order of Spencer&rsquo;s sessions.</p>}
+      </>)}
+      <div className="row" style={{ gap: 8, marginTop: 12 }}>
+        <button style={{ flex: 1 }} onClick={onBack ?? onClose} disabled={busy}>{onBack ? "Back" : "Cancel"}</button>
+        <button className="primary" style={{ flex: 1 }} disabled={!prev || busy} onClick={save}>{busy ? "Moving…" : "Move it"}</button>
+      </div>
     </Sheet>
   );
 }

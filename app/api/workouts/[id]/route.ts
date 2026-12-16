@@ -16,7 +16,7 @@ export async function GET(req: Request, { params }: Ctx) {
   const target = await resolveTarget(me, new URL(req.url).searchParams.get("user"));
   if (!target) return bad("Not allowed", 403);
   const w = await getWorkout(target.id, (await params).id);
-  return w ? ok({ workout: w, self: target.id === me.id }) : bad("Not found", 404);
+  return w ? ok({ workout: w, self: target.id === me.id, canEditTime: target.id === me.id || me.role === "parent" }) : bad("Not found", 404);
 }
 
 export async function DELETE(_req: Request, { params }: Ctx) {
@@ -39,16 +39,20 @@ export async function DELETE(_req: Request, { params }: Ctx) {
 export async function PATCH(req: Request, { params }: Ctx) {
   const me = await requireUser();
   if (me instanceof Response) return me;
-  const w = await getWorkout(me.id, (await params).id);
-  if (!w) return bad("Not found", 404);
   const b = (await req.json().catch(() => ({}))) as { watch?: unknown; startedAt?: string; endedAt?: string };
+  const timeOnly = typeof b.startedAt === "string" && typeof b.endedAt === "string";
+  // Dad can fix the time on her workouts (e.g. one she forgot to finish); everything else stays hers
+  const target = timeOnly ? await resolveTarget(me, new URL(req.url).searchParams.get("user")) : me;
+  if (!target) return bad("Not allowed", 403);
+  const w = await getWorkout(target.id, (await params).id);
+  if (!w) return bad("Not found", 404);
   // Edit time: when it started and when it ended
   if (typeof b.startedAt === "string" && typeof b.endedAt === "string") {
     const s = Date.parse(b.startedAt), e = Date.parse(b.endedAt);
     if (isNaN(s) || isNaN(e) || e <= s || e - s > 12 * 3600000) return bad("Check the start time and length");
     w.startedAt = new Date(s).toISOString(); w.endedAt = new Date(e).toISOString();
     if (w.watch?.durationMin) w.watch = { ...w.watch, durationMin: Math.round((e - s) / 60000) };
-    await putWorkout(me.id, w);
+    await putWorkout(target.id, w);
     return ok({ workout: w });
   }
   if (b.watch === null) { w.watch = undefined; await putWorkout(me.id, w); return ok({ workout: w }); }
