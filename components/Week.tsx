@@ -110,7 +110,8 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
 
       {/* ---- Practice with Dad ---- */}
       <div className="section-label row between"><span>Practices · {planned.length}/{d.settings.perWeek}</span>
-        <button className="link small" onClick={() => setSheet({ k: "settings" })}>Settings</button></div>
+        <span className="row" style={{ gap: 12 }}><Link href={`/practices?athlete=${d.athlete.id}`} className="small">Manage all ›</Link>
+        <button className="link small" onClick={() => setSheet({ k: "settings" })}>Settings</button></span></div>
       <section className="practice-list">
         {d.sessions.map((s) => (
           <button key={s.id} className={`practice-card ${s.status}`} onClick={() => setSheet({ k: "session", s })}>
@@ -347,6 +348,7 @@ export function PlanPractices({ d, today, load }: { d: WeekRes; today: string; l
         <button className="small" style={{ flex: 1 }} onClick={() => setSheet("drills")}>Plan from drills</button>
         <button className="small" style={{ flex: 1 }} onClick={() => setSheet("settings")}>Settings</button>
       </div>
+      <Link href={`/practices?athlete=${d.athlete.id}`} className="week-link" style={{ marginTop: 10 }}>Saved &amp; weekly practices (tee work…) <span>›</span></Link>
       {sheet === "settings" && <PracticeSettingsSheet athleteId={d.athlete.id} s={d.settings} dadName="you" onClose={() => setSheet(null)} onSaved={load} />}
       {sheet === "drills" && <DrillLibrary athleteId={d.athlete.id} onPlan={(x) => { setDrillsFor(x); setSheet("custom"); }} onClose={() => setSheet(null)} />}
       {sheet === "custom" && <CustomPick days={d.days} minutes={d.settings.minutes} today={today} drills={drillsFor} onPick={(x) => { setSheet(null); pick(x); }} onClose={() => { setSheet(null); setDrillsFor([]); }} />}

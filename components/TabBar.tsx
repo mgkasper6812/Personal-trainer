@@ -34,8 +34,8 @@ export default function TabBar({ role }: { role: "parent" | "athlete" }) {
       <nav className="tabbar" aria-label="Main">
         <Link href="/today" className={on(["/today", "/coach"])}><IconHome />{role === "parent" ? "Home" : "Today"}</Link>
         {role === "parent"
-          ? <Link href="/routines" className={on(["/routines", "/exercise"])}><IconTrain />Train</Link>
-          : <Link href="/week" className={on(["/week", "/routines", "/exercise", "/w/", "/spencer", "/history"])}><IconCalendar />Train</Link>}
+          ? <Link href="/routines" className={on(["/routines", "/exercise", "/practices"])}><IconTrain />Train</Link>
+          : <Link href="/week" className={on(["/week", "/routines", "/exercise", "/w/", "/spencer", "/history", "/practices"])}><IconCalendar />Train</Link>}
         <button className="fab" aria-label={role === "parent" ? "Log food, weight, workout and more" : "Log a workout, practice and more"} onClick={() => openLog()}><IconPlus size={28} /></button>
         {role === "parent"
           ? <Link href="/meals" className={on(["/meals"])}><IconFork />Meals</Link>

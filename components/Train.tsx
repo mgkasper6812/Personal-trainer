@@ -83,7 +83,8 @@ export default function Train({ d, today, load, setMonday, err }: { d: WeekRes; 
             </div>
           );
         })()}
-        {d.viewing && <PlanPractices d={d} today={today} load={reload} />}
+        {d.viewing ? <PlanPractices d={d} today={today} load={reload} />
+          : <Link href="/practices" className="week-link">Practices: add drills, tee work, repeat weekly <span>›</span></Link>}
         {!items ? <p className="muted"><span className="spinner" />Loading…</p> : (
           <section className="ag-list">
             {Array.from({ length: 7 }, (_, i) => addDaysLocal(d.monday, i)).map((x) => {
@@ -108,6 +109,7 @@ export default function Train({ d, today, load, setMonday, err }: { d: WeekRes; 
       {menu === "menu" && (
         <Sheet title="Train" onClose={() => setMenu(null)}>
           <div className="card menu" style={{ margin: 0 }}>
+            <Link className="menu-row" href="/practices"><span>Practices &amp; saved drills</span><IconChevron size={18} /></Link>
             <button className="menu-row" onClick={() => setMenu("start")}><span>Start a session (not on the plan)</span><IconChevron size={18} /></button>
             <button className="menu-row" onClick={() => setMenu("usual")}><span>My usual schedule (school, gym, lessons)</span><IconChevron size={18} /></button>
             <button className="menu-row" onClick={() => setMenu("events")}><span>Tournaments &amp; showcases</span><IconChevron size={18} /></button>

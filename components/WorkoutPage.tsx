@@ -75,7 +75,7 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
         {her && p.type === "practice" && p.practice?.plan?.exercises.length && p.status === "planned" ? (
           <button className="primary wide" onClick={() => startWorkout({ ...p.practice!.plan!, key: `practice-${p.practice!.id}`, name: p.practice!.plan!.name || sessionTitle(p.practice!), estMinutes: p.practice!.minutes }, p.practice!.date)}>Start this practice</button>
         ) : null}
-        {dad && p.type === "practice" && <button className="wide" onClick={() => setSheet("edit")}>Edit practice (time, place, drills)</button>}
+        {(dad || (her && p.practice?.createdBy === r.athlete.id)) && p.type === "practice" && <button className="wide" onClick={() => setSheet("edit")}>Edit practice (day, time, drills)</button>}
         {p.type === "sp" && p.status === "planned" && <button className="wide" onClick={() => setSheet("move")}>Move to another day</button>}
       </div>
 
@@ -134,8 +134,8 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
               <button className="link" onClick={() => setInfo(e.exerciseId)}>{getExercise(e.exerciseId)?.name ?? e.exerciseId} <span className="small" aria-hidden>ⓘ</span></button>
               <span className="small muted">{e.sets ? `${e.sets}×` : ""}{e.count ?? e.repsMax ?? (e.seconds ? (e.seconds >= 60 ? `${Math.round(e.seconds / 60)} min` : `${e.seconds}s`) : "")}</span>
             </div>
-          )) : <p className="small muted">No drills yet{dad ? " — tap Edit practice." : "."}</p>}
-          {p.practice.notes && <p className="small"><b>Dad&rsquo;s notes:</b> {p.practice.notes}</p>}
+          )) : <p className="small muted">No drills yet{dad || p.practice.createdBy === r.athlete.id ? " — tap Edit practice." : "."}</p>}
+          {p.practice.notes && <p className="small"><b>{p.practice.createdBy === r.athlete.id ? "Notes" : "Dad’s notes"}:</b> {p.practice.notes}</p>}
         </section>
         {p.practice.date <= today && p.practice.status !== "skipped" && (
           <section className="card"><RecapForm athleteId={r.athlete.id} session={p.practice} mine={her && !me.viewing} onSaved={() => load()} /></section>

@@ -127,7 +127,7 @@ function SessionView({ athleteId, initial, canStart, onClose, onChanged }: { ath
           })}
         </ol>
       ) : <p className="small muted">Dad hasn&rsquo;t added drills yet.</p>}
-      {s.notes && <p className="small"><b>Dad&rsquo;s notes:</b> {s.notes}</p>}
+      {s.notes && <p className="small"><b>{s.createdBy === athleteId ? "Notes" : "Dad’s notes"}:</b> {s.notes}</p>}
       {canStart && plan && plan.exercises.length > 0 && s.status === "planned" && (
         <button className="primary wide" style={{ marginTop: 8 }} onClick={() => startWorkout({ ...plan, key: `practice-${s.id}`, name: plan.name || sessionTitle(s), estMinutes: s.minutes }, s.date)}>Start this practice</button>
       )}
@@ -158,8 +158,10 @@ function SessionEdit({ athleteId, initial, canStart, onClose, onChanged }: {
   async function save(close = true) {
     setBusy("save"); setErr("");
     try {
-      await call("update", { start: s.start, minutes: s.minutes, location: s.location, focus: s.focus, plan: s.plan, notes: s.notes });
-      setDirty(false); onChanged(); if (close) onClose();
+      await call("update", { start: s.start, minutes: s.minutes, location: s.location, focus: s.focus, plan: s.plan, notes: s.notes, ...(s.date !== initial.date ? { newDate: s.date } : {}) });
+      setDirty(false);
+      if (s.date !== initial.date && window.location.pathname.startsWith("/w/practice/")) { window.location.href = `/w/practice/${s.date}.${s.id}${window.location.search}`; return; }
+      onChanged(); if (close) onClose();
     } catch (e) { setErr((e as Error).message); }
     setBusy(null);
   }
@@ -187,6 +189,15 @@ function SessionEdit({ athleteId, initial, canStart, onClose, onChanged }: {
     if (dirty) await save(false);
     startWorkout({ ...plan, key: `practice-${s.id}`, name: plan.name || sessionTitle(s), estMinutes: s.minutes }, s.date);
   }
+  async function keep() {
+    if (!plan?.exercises.length) return;
+    const name = prompt("Save as (name it to reuse it):", plan.name || sessionTitle(s));
+    if (!name) return;
+    try {
+      await api(`/api/practice/saved?athlete=${athleteId}`, { body: { action: "save", today: localDate(), template: { name, minutes: s.minutes, location: s.location, focus: s.focus, exercises: plan.exercises, notes: s.notes, repeat: null } } });
+      alert(`Saved "${name}". Find it under Practices to schedule it again or set it to repeat.`);
+    } catch (e) { setErr((e as Error).message); }
+  }
   const addDrill = (e: Exercise) => {
     const p = plan ?? { key: "practice", name: s.focus.length ? s.focus.join(" + ") : "Practice", purpose: "", estMinutes: s.minutes, exercises: [] };
     set({ plan: { ...p, exercises: [...p.exercises, newTarget(e)] }, planBy: "dad" });
@@ -196,6 +207,7 @@ function SessionEdit({ athleteId, initial, canStart, onClose, onChanged }: {
   return (
     <Sheet title={`Practice · ${dateLabel}`} onClose={() => { if (!dirty || confirm("Close without saving?")) onClose(); }}>
       <div className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
+        {s.status !== "done" && <label className="small" style={{ flex: 1.3 }}>Day<input type="date" value={s.date} onChange={(e) => e.target.value && set({ date: e.target.value })} /></label>}
         <label className="small" style={{ flex: 1 }}>Starts<input type="time" value={s.start} onChange={(e) => e.target.value && set({ start: e.target.value })} /></label>
         <label className="small" style={{ flex: 1 }}>Minutes<Stepper value={s.minutes} step={15} min={20} max={180} onChange={(v) => set({ minutes: v ?? 60 })} /></label>
       </div>
@@ -233,6 +245,8 @@ function SessionEdit({ athleteId, initial, canStart, onClose, onChanged }: {
           : <button className="link" onClick={() => status("planned")}>{s.status === "done" ? "Not done yet" : "Un-skip"}</button>}
         <button className="link danger-text" onClick={remove}>Remove</button>
       </div>
+      {s.occ && <p className="small muted" style={{ margin: "8px 0 0" }}>↻ Part of a weekly practice. Changes here are just for this day. Edit the saved practice under Practices to change every week.</p>}
+      {plan && plan.exercises.length > 0 && !s.templateId && <button className="link wide" style={{ marginTop: 8 }} onClick={keep}>Save these drills to reuse</button>}
       {lib && <DrillLibrary athleteId={athleteId} added={plan?.exercises.map((e) => e.exerciseId) ?? []} onAdd={addDrill} onClose={() => setLib(false)} />}
     </Sheet>
   );

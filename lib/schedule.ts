@@ -88,7 +88,27 @@ export type Session = {
   status: "planned" | "done" | "skipped";
   recap?: Recap;
   workoutId?: string; // the logged workout, once she's done it
+  createdBy?: string; // who added it (Dad, or Maicie for her own)
+  templateId?: string; // made from a saved session
+  occ?: string; // for a repeating saved session: the date this occurrence was generated for
 };
+
+/** A saved practice (e.g. "Tee work"): drills and details to reuse, optionally repeating every week on set days. */
+export type PracticeTemplate = {
+  id: string;
+  name: string;
+  minutes: number;
+  location: Location;
+  focus: string[];
+  exercises: Routine["exercises"];
+  notes: string;
+  repeat: { days: number[]; start: string; from: string } | null; // weekdays 0=Sun; starts on/after `from`
+  skip: string[]; // occurrences removed or moved away, so they aren't made again
+  createdBy: string;
+  updatedAt: string;
+};
+export const repeatText = (r: PracticeTemplate["repeat"]) =>
+  r && r.days.length ? `Every ${[...r.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => DAY_SHORT[d]).join(", ")} · ${fmtTime(r.start)}` : "Not repeating";
 /** After a session: how it felt and what clicked (Maicie), plus one note from Dad. */
 export type Recap = { rating: number | null; clicked: string[]; note: string; dadNote: string; at: string };
 export const RECAP_TAGS = ["Timing", "Barrel on the ball", "Staying through it", "Footwork", "First step", "Glove work", "Arm felt good", "Confidence"];

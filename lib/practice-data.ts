@@ -1,8 +1,8 @@
 import { listUsers } from "./auth";
 import { db } from "./db";
 import { getProgram, saveProgram, type ProgramRecord } from "./data";
-import { mondayOf } from "./dates";
-import { cleanBlocks, DEFAULT_PRACTICE, emptySchedule, type PracticeSettings, type ScheduleRecord, type Session } from "./schedule";
+import { addDays, mondayOf } from "./dates";
+import { cleanBlocks, DEFAULT_PRACTICE, emptySchedule, type PracticeSettings, type PracticeTemplate, type ScheduleRecord, type Session } from "./schedule";
 import type { Program, Routine } from "./schemas";
 import type { User } from "./types";
 
@@ -18,7 +18,40 @@ export const saveSchedule = (uid: string, r: ScheduleRecord) => db().set(`schedu
 export const getPracticeSettings = async (athleteId: string): Promise<PracticeSettings> =>
   ({ ...DEFAULT_PRACTICE, ...((await db().get<PracticeSettings>(`practice-settings:${athleteId}`)) ?? {}) });
 export const savePracticeSettings = (athleteId: string, s: PracticeSettings) => db().set(`practice-settings:${athleteId}`, s);
-export const getSessions = async (athleteId: string, monday: string) => (await db().get<Session[]>(`practice:${athleteId}:${monday}`)) ?? [];
+const rawSessions = async (athleteId: string, monday: string) => (await db().get<Session[]>(`practice:${athleteId}:${monday}`)) ?? [];
+
+// ---- Saved practices (templates); a repeating one fills in its sessions week by week as they're read
+export const getTemplates = async (athleteId: string) => (await db().get<PracticeTemplate[]>(`practice-templates:${athleteId}`)) ?? [];
+export const saveTemplates = (athleteId: string, list: PracticeTemplate[]) => db().set(`practice-templates:${athleteId}`, list);
+
+/** A session for one date from a saved practice. */
+export function fromTemplate(t: PracticeTemplate, date: string, start: string, by: string, occ?: string): Session {
+  return {
+    id: crypto.randomUUID().slice(0, 8), date, start, minutes: t.minutes, location: t.location, focus: [...t.focus],
+    plan: t.exercises.length ? { key: "practice", name: t.name, purpose: "", estMinutes: t.minutes, exercises: t.exercises.map((e) => ({ ...e })) } : null,
+    planBy: t.exercises.length ? "dad" : null, notes: t.notes, status: "planned", createdBy: by, templateId: t.id, ...(occ ? { occ } : {}),
+  };
+}
+
+/** The week's sessions, with any due occurrences of repeating saved practices added. */
+export async function getSessions(athleteId: string, monday: string): Promise<Session[]> {
+  const [list, templates] = await Promise.all([rawSessions(athleteId, monday), getTemplates(athleteId)]);
+  const add: Session[] = [];
+  for (const t of templates) {
+    if (!t.repeat?.days.length) continue;
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(monday, i);
+      const dow = new Date(`${d}T12:00:00Z`).getUTCDay();
+      if (d < t.repeat.from || !t.repeat.days.includes(dow) || t.skip.includes(d)) continue;
+      if (list.some((s) => s.templateId === t.id && s.occ === d)) continue;
+      add.push(fromTemplate(t, d, t.repeat.start, t.createdBy, d));
+    }
+  }
+  if (!add.length) return list;
+  const all = [...list, ...add];
+  await saveSessions(athleteId, monday, all);
+  return all.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+}
 export const saveSessions = (athleteId: string, monday: string, list: Session[]) =>
   db().set(`practice:${athleteId}:${monday}`, [...list].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)));
 export const sessionsOn = async (athleteId: string, date: string) => (await getSessions(athleteId, mondayOf(date))).filter((s) => s.date === date);

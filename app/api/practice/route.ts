@@ -5,7 +5,7 @@ import { getProfile, getProgram, getWorkout, listWorkouts } from "@/lib/data";
 import { addDays, isDate, mondayOf } from "@/lib/dates";
 import { EXERCISE_BY_ID, EXERCISES, getExercise } from "@/lib/exercises";
 import { bad, body, handle, ok } from "@/lib/http";
-import { getPracticeSettings, getSchedule, getSessions, getTrainerPlan, practicePair, savePracticeSettings, saveSessions } from "@/lib/practice-data";
+import { getPracticeSettings, getSchedule, getSessions, getTemplates, getTrainerPlan, practicePair, savePracticeSettings, saveSessions, saveTemplates } from "@/lib/practice-data";
 import {
   blocksOn, BLOCK_LABEL, DAY_SHORT, DEFAULT_PRACTICE, DOW, fmtRange, fromMin, isTime, LOCATION_LABEL, LOCATIONS, sessionTitle, suggestSlots, sunsetMin,
   type Location, type PracticeSettings, type Recap, type Session,
@@ -96,12 +96,13 @@ export const POST = handle(async (req) => {
   if (c.err) return c.err;
   const { athlete } = c;
   const b = await body<{ action: string; id: string; date: string; start: string; minutes: number; location: Location; focus: string[]; plan: Routine | null;
-    notes: string; status: Session["status"]; recap: Partial<Recap>; settings: Partial<PracticeSettings>; drill: { name: string; kind: string; category: string; cue: string; equipment: string[] }; today: string }>(req);
-  // Dad plans practices; on her side they're read-only (she can start one, record it, and rate it)
-  if (!actsAsParent(c.me)) {
-    if (b.action !== "update") return bad("Dad plans practices — ask him to change this one.", 403);
-    for (const k of ["start", "minutes", "location", "focus", "plan", "notes", "status"] as const) delete (b as Record<string, unknown>)[k];
-  }
+    notes: string; status: Session["status"]; recap: Partial<Recap>; settings: Partial<PracticeSettings>; drill: { name: string; kind: string; category: string; cue: string; equipment: string[] }; today: string; newDate: string }>(req);
+  // Dad plans and edits any practice. She can add her own (and edit or remove those); Dad's are read-only for her
+  // apart from starting, recording and rating them.
+  const me = c.me!;
+  const dad = actsAsParent(me);
+  const by = dad ? (me.viewedBy ?? me.id) : me.id;
+  if (!dad && !["update", "remove", "pick", "drill", "draft"].includes(String(b.action))) return bad("Ask Dad to change this.", 403);
 
   if (b.action === "settings") {
     const cur = await getPracticeSettings(athlete.id);
@@ -138,7 +139,8 @@ export const POST = handle(async (req) => {
     if (!isTime(b.start)) return bad("Pick a time");
     const settings = await getPracticeSettings(athlete.id);
     const s: Session = { id: crypto.randomUUID().slice(0, 8), date: b.date, start: b.start, minutes: Math.max(20, Math.min(180, Number(b.minutes) || settings.minutes)),
-      location: cleanLoc(b.location), focus: (b.focus ?? []).map(String).slice(0, 4), plan: null, planBy: null, notes: "", status: "planned" };
+      location: cleanLoc(b.location), focus: (b.focus ?? []).map(String).slice(0, 4), plan: b.plan ? cleanPlan(b.plan) : null, planBy: b.plan ? "dad" : null,
+      notes: typeof b.notes === "string" ? b.notes.slice(0, 500) : "", status: "planned", createdBy: by };
     await saveSessions(athlete.id, monday, [...list, s]);
     return ok({ session: s });
   }
@@ -146,8 +148,21 @@ export const POST = handle(async (req) => {
   const i = list.findIndex((s) => s.id === b.id);
   if (i < 0) return bad("That session is gone", 404);
   let s = list[i];
+  const canEdit = dad || s.createdBy === me.id;
+  if (!canEdit) {
+    if (b.action !== "update") return bad("Dad planned this one — ask him to change it.", 403);
+    for (const k of ["start", "minutes", "location", "focus", "plan", "notes", "status", "newDate"] as const) delete (b as Record<string, unknown>)[k];
+  }
+  // A repeating saved practice: once an occurrence is removed or moved off its day, don't make it again.
+  const skipOcc = async () => {
+    if (!s.templateId || !s.occ) return;
+    const ts = await getTemplates(athlete.id);
+    const t = ts.find((x) => x.id === s.templateId);
+    if (t && !t.skip.includes(s.occ)) { t.skip = [...t.skip, s.occ].slice(-200); await saveTemplates(athlete.id, ts); }
+  };
 
   if (b.action === "remove") {
+    await skipOcc();
     await saveSessions(athlete.id, monday, list.filter((x) => x.id !== b.id));
     return ok({ removed: true });
   }
@@ -199,6 +214,20 @@ export const POST = handle(async (req) => {
         at: new Date().toISOString(),
       } };
     }
+  }
+  // Move to another day (possibly another week)
+  if (b.action === "update" && isDate(b.newDate) && b.newDate !== s.date) {
+    if (s.status === "done") return bad("It's already done — log it on the day you did it.");
+    const nd = b.newDate;
+    if (nd !== s.occ) await skipOcc();
+    s = { ...s, date: nd };
+    if (mondayOf(nd) === monday) { list[i] = s; await saveSessions(athlete.id, monday, list); }
+    else {
+      await saveSessions(athlete.id, monday, list.filter((x) => x.id !== s.id));
+      const other = await getSessions(athlete.id, mondayOf(nd));
+      await saveSessions(athlete.id, mondayOf(nd), [...other, s]);
+    }
+    return ok({ session: s });
   }
   list[i] = s;
   await saveSessions(athlete.id, monday, list);
