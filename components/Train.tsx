@@ -27,7 +27,7 @@ export default function Train({ d, today, load, setMonday, err }: { d: WeekRes; 
   const [menu, setMenu] = useState<null | "menu" | "usual" | "events" | "calendar" | "start">(null);
   const [move, setMove] = useState<AgendaItem | null>(null);
   const [drop, setDrop] = useState<{ y: AgendaItem; date: string } | null>(null);
-  const drag = useDragMove(today, (y, date) => (date && date !== y.date ? setDrop({ y, date }) : setMove(y)));
+  const drag = useDragMove<AgendaItem>(today, (y, date) => (date && date !== y.date ? setDrop({ y, date }) : setMove(y)));
   const sunday = addDaysLocal(d.monday, 6);
   const loadItems = useCallback(() => api<{ items: AgendaItem[] }>(`/api/w?from=${d.monday}&to=${sunday}&today=${today}`).then((r) => setItems(r.items), () => setItems([])), [d.monday, sunday, today]);
   useEffect(() => { loadItems(); }, [loadItems]);
@@ -127,15 +127,7 @@ export default function Train({ d, today, load, setMonday, err }: { d: WeekRes; 
 }
 
 function AgendaRow({ y, onHold, dragging }: { y: AgendaItem; onHold?: (pt: { x: number; y: number }) => void; dragging?: boolean }) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const held = useRef(false);
-  const at = useRef({ x: 0, y: 0 });
-  const start = (e: React.PointerEvent) => {
-    if (!onHold) return; held.current = false; at.current = { x: e.clientX, y: e.clientY };
-    timer.current = setTimeout(() => { held.current = true; navigator.vibrate?.(15); onHold(at.current); }, 400);
-  };
-  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
-  const moved = (e: React.PointerEvent) => { if (timer.current && Math.hypot(e.clientX - at.current.x, e.clientY - at.current.y) > 10) stop(); };
+  const hold = useHold<HTMLAnchorElement>(onHold);
   const inner = (<>
     <span className="at-when">{y.start ? fmtT(y.start) : y.type === "event" ? "All day" : "Any time"}</span>
     <span className={`at-bar t-${y.type}`} />
@@ -144,8 +136,7 @@ function AgendaRow({ y, onHold, dragging }: { y: AgendaItem; onHold?: (pt: { x: 
   </>);
   if (!y.href) return <div className={`at-row ${y.type === "school" ? "school" : ""}`}>{inner}</div>;
   return (
-    <Link href={y.href} className={`at-row ${onHold ? "draggable" : ""} ${dragging ? "dragging" : ""}`} onPointerDown={start} onPointerMove={moved} onPointerUp={stop} onPointerCancel={stop} onContextMenu={(e) => { if (onHold) e.preventDefault(); }}
-      onClick={(e) => { if (held.current) { e.preventDefault(); held.current = false; } }}>{inner}</Link>
+    <Link href={y.href} {...hold} className={`at-row ${onHold ? "draggable" : ""} ${dragging ? "dragging" : ""}`}>{inner}</Link>
   );
 }
 
@@ -183,11 +174,11 @@ function Program() {
  * (agenda days and the week strip are drop targets), the page scrolls near the edges, and letting go asks to confirm.
  * Letting go on the same day (or off any day) opens the day picker instead.
  */
-function useDragMove(today: string, onDrop: (y: AgendaItem, date: string | null) => void) {
-  const [item, setItem] = useState<AgendaItem | null>(null);
+export function useDragMove<T extends { key: string; date: string; title: string }>(today: string, onDrop: (y: T, date: string | null) => void) {
+  const [item, setItem] = useState<T | null>(null);
   const [pt, setPt] = useState({ x: 0, y: 0 });
   const [over, setOver] = useState<string | null>(null);
-  const live = useRef<{ item: AgendaItem; x: number; y: number; over: string | null } | null>(null);
+  const live = useRef<{ item: T; x: number; y: number; over: string | null } | null>(null);
   const cb = useRef(onDrop); cb.current = onDrop;
   const hit = (x: number, y: number) => {
     const el = document.elementFromPoint(x, y)?.closest("[data-drop]") as HTMLElement | null;
@@ -199,7 +190,7 @@ function useDragMove(today: string, onDrop: (y: AgendaItem, date: string | null)
     let raf = 0;
     const moveTo = (x: number, y: number) => { const l = live.current; if (!l) return; l.x = x; l.y = y; l.over = hit(x, y); setPt({ x, y }); setOver(l.over); };
     const tm = (e: TouchEvent) => { e.preventDefault(); const t = e.touches[0]; if (t) moveTo(t.clientX, t.clientY); };
-    const pm = (e: PointerEvent) => { if (e.pointerType === "mouse") moveTo(e.clientX, e.clientY); };
+    const pm = (e: PointerEvent | MouseEvent) => { if (!("pointerType" in e) || e.pointerType === "mouse") moveTo(e.clientX, e.clientY); };
     const end = () => { const l = live.current; live.current = null; setItem(null); setOver(null); if (l) cb.current(l.item, l.over); };
     const tick = () => {
       const l = live.current;
@@ -211,18 +202,52 @@ function useDragMove(today: string, onDrop: (y: AgendaItem, date: string | null)
     };
     raf = requestAnimationFrame(tick);
     window.addEventListener("touchmove", tm, { passive: false });
-    window.addEventListener("pointermove", pm);
-    window.addEventListener("touchend", end); window.addEventListener("touchcancel", end); window.addEventListener("pointerup", end);
+    window.addEventListener("pointermove", pm); window.addEventListener("mousemove", pm);
+    window.addEventListener("touchend", end); window.addEventListener("touchcancel", end); window.addEventListener("pointerup", end); window.addEventListener("mouseup", end);
     document.documentElement.classList.add("is-dragging");
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("touchmove", tm); window.removeEventListener("pointermove", pm);
-      window.removeEventListener("touchend", end); window.removeEventListener("touchcancel", end); window.removeEventListener("pointerup", end);
+      window.removeEventListener("touchmove", tm); window.removeEventListener("pointermove", pm); window.removeEventListener("mousemove", pm);
+      window.removeEventListener("touchend", end); window.removeEventListener("touchcancel", end); window.removeEventListener("pointerup", end); window.removeEventListener("mouseup", end);
       document.documentElement.classList.remove("is-dragging");
     };
   }, [item]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     item, pt, over,
-    start: (y: AgendaItem, p: { x: number; y: number }) => { live.current = { item: y, x: p.x, y: p.y, over: y.date }; setPt(p); setOver(y.date); setItem(y); },
+    start: (y: T, p: { x: number; y: number }) => { live.current = { item: y, x: p.x, y: p.y, over: y.date }; setPt(p); setOver(y.date); setItem(y); },
+  };
+}
+
+/**
+ * Press-and-hold on a link or button (for dragging). Returns props to spread on it. Phones decide at touchstart whether a
+ * touch may scroll, so the element gets a non-passive touchmove listener from the start, blocking scroll only once held;
+ * the browser's own link dragging is off, and the tap that ends a hold doesn't navigate.
+ */
+export function useHold<E extends HTMLElement>(onHold?: (pt: { x: number; y: number }) => void) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef(false);
+  const at = useRef({ x: 0, y: 0 });
+  const el = useRef<E | null>(null);
+  const cb = useRef(onHold); cb.current = onHold;
+  const on = !!onHold;
+  useEffect(() => {
+    const a = el.current; if (!a || !on) return;
+    const tm = (e: TouchEvent) => { if (held.current) e.preventDefault(); };
+    a.addEventListener("touchmove", tm, { passive: false });
+    return () => a.removeEventListener("touchmove", tm);
+  }, [on]);
+  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
+  if (!on) return { ref: el };
+  return {
+    ref: el, draggable: false,
+    onDragStart: (e: React.DragEvent) => e.preventDefault(),
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onPointerDown: (e: React.PointerEvent) => {
+      held.current = false; at.current = { x: e.clientX, y: e.clientY };
+      timer.current = setTimeout(() => { held.current = true; navigator.vibrate?.(15); cb.current?.(at.current); }, 400);
+    },
+    onPointerMove: (e: React.PointerEvent) => { if (timer.current && Math.hypot(e.clientX - at.current.x, e.clientY - at.current.y) > 10) stop(); },
+    onPointerUp: stop, onPointerCancel: stop,
+    onClickCapture: (e: React.MouseEvent) => { if (held.current) { e.preventDefault(); e.stopPropagation(); held.current = false; } },
   };
 }

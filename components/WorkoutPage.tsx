@@ -28,6 +28,7 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
   const [info, setInfo] = useState<string | null>(null);
   const [clip, setClip] = useState<Clip | null>(null);
   const [sheet, setSheet] = useState<null | "move" | "edit" | "attach">(null);
+  const [moveTo, setMoveTo] = useState<string | null>(null);
   const uq = athleteId ? `&user=${athleteId}` : "";
   const load = useCallback(() => api<Res>(`/api/w?type=${type}&ref=${encodeURIComponent(refId)}&today=${localDate()}${uq}`).then(setR, (e) => setErr(e.message)), [type, refId, uq]);
   useEffect(() => { load(); }, [load]);
@@ -45,6 +46,13 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
       <span className="eyebrow">{({ gym: "Gym with Spencer", lesson: "Hitting lesson", team: "Team practice", own: `Own session${p.where ? ` · ${p.where}` : ""}`, practice: "Practice with Dad" } as Record<string, string>)[p.type] ?? `Spencer's plan${p.where ? ` · ${p.where}` : ""}`}</span>
       <h1 style={{ margin: "2px 0 4px" }}>{p.title}</h1>
       <p className="small muted" style={{ margin: 0 }}>{p.when}{p.type === "practice" && p.where ? ` · ${p.where}` : ""}</p>
+      {p.type === "sp" && p.status === "planned" && (
+        <label className="wp-date">
+          <span className="small muted">Day</span>
+          <input type="date" value={p.date ?? ""} min={today} onChange={(e) => { const v = e.target.value; if (v && v !== p.date) setMoveTo(v); }} aria-label="Move this session to another day" />
+          {p.moved && <span className="small muted">moved</span>}
+        </label>
+      )}
       {p.status !== "planned" && <span className={`pill ${p.status === "done" ? "green" : ""}`} style={{ marginTop: 8, display: "inline-block" }}>{p.status === "done" ? "Done" : "Skipped"}</span>}
       {err && <p className="error">{err}</p>}
 
@@ -174,6 +182,7 @@ export default function WorkoutPage({ type, refId, athleteId }: { type: string; 
       {clip && <ClipSheet clip={clip} q={athleteId ? `?user=${athleteId}` : ""} canEdit onClose={() => setClip(null)} onChanged={() => load()} />}
       {sheet === "edit" && p.practice && <SessionEditor athleteId={r.athlete.id} initial={p.practice} canStart={false} onClose={() => setSheet(null)} onChanged={() => load()} />}
       {sheet === "attach" && <AttachClips athleteId={athleteId} sessionKey={p.sessionKey} have={p.clips.map((c) => c.id)} onClose={() => setSheet(null)} onDone={() => { setSheet(null); load(); }} />}
+      {moveTo && <ConfirmMove key={moveTo} ref_={p.ref} date={moveTo} athleteId={r.athlete.id} onClose={() => setMoveTo(null)} onSaved={() => load()} />}
       {sheet === "move" && <MoveDay current={p.date} ref_={p.ref} moved={p.moved} athleteId={r.athlete.id} onClose={() => setSheet(null)} onSaved={() => load()} />}
     </main>
   );

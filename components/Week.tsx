@@ -13,7 +13,8 @@ import SessionEditor, { DrillLibrary } from "./PracticeSession";
 import TrainerImport from "./TrainerImport";
 import RecordButton from "./ClipRecorder";
 import CalendarLink from "./CalendarLink";
-import Train from "./Train";
+import Train, { useDragMove, useHold } from "./Train";
+import { ConfirmMove, MoveDay } from "./WorkoutPage";
 import { EventsCard } from "./Numbers";
 import { Chips, Stepper } from "./ui";
 
@@ -37,6 +38,10 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
   const [sheet, setSheet] = useState<null | { k: "usual"; parent: boolean } | { k: "day"; date: string; parent: boolean } | { k: "shifts" } | { k: "trainer"; sync: boolean }
     | { k: "session"; s: Session } | { k: "settings" } | { k: "drills" } | { k: "custom" } | { k: "move"; slot: Slot }>(null);
   const today = localDate();
+  type DragSlot = { key: string; date: string; title: string; slot: Slot };
+  const [drop, setDrop] = useState<{ s: Slot; date: string } | null>(null);
+  const [pickDay, setPickDay] = useState<Slot | null>(null);
+  const drag = useDragMove<DragSlot>(today, (x, date) => (date && date !== x.date ? setDrop({ s: x.slot, date }) : setPickDay(x.slot)));
 
   const load = useCallback(async () => {
     setErr("");
@@ -137,7 +142,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
         {d.days.map((x) => {
           const ss = d.sessions.filter((s) => s.date === x.date && s.status !== "skipped");
           return (
-            <div key={x.date} className={`wday ${x.date === today ? "today" : ""}`}>
+            <div key={x.date} data-drop={x.date >= today ? x.date : undefined} className={`wday ${x.date === today ? "today" : ""} ${drag.over === x.date ? "drop-over" : ""}`}>
               <div className="wday-head">
                 <b>{DAY_SHORT[DOW(x.date)]}</b><span className="small muted">{shortDate(x.date)}</span>
                 <button className="link small" style={{ marginLeft: "auto" }} onClick={() => setSheet({ k: "day", date: x.date, parent: false })}>Edit{x.athleteChanged ? " · changed" : ""}</button>
@@ -145,9 +150,8 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
               <div className="wday-items">
                 {x.athlete.map((b, i) => <span key={i} className={`wchip k-${b.kind}`}>{blockText(b)}</span>)}
                 {x.spencer.map((sl) => (
-                  <button key={sl.key} className={`wchip k-workout trainer ${sl.done ? "done" : ""}`} onClick={() => { window.location.href = `/w/sp/${sl.key}?user=${d.athlete.id}`; }}>
-                    {sl.done ? "✓ " : ""}Spencer · Wk {sl.week} Day {sl.day} · {sl.lower ? "Lower" : "Upper"}{sl.moved ? " (moved)" : ""}
-                  </button>
+                  <SpChip key={sl.key} sl={sl} athleteId={d.athlete.id} dragging={drag.item?.slot.key === sl.key}
+                    onHold={sl.done ? undefined : (pt) => drag.start({ key: sl.key, date: sl.date, title: `Spencer · Wk ${sl.week} Day ${sl.day}`, slot: sl }, pt)} />
                 ))}
                 {x.homeWorkout && <span className={`wchip k-workout ${x.trainerRoutine ? "trainer" : ""}`}>{x.trainerRoutine ? "Trainer · " : ""}{x.homeWorkout}</span>}
                 {ss.map((s) => <button key={s.id} className="wchip k-practice" onClick={() => setSheet({ k: "session", s })}>Practice {fmtTime(s.start)} · {LOCATION_SHORT[s.location]}</button>)}
@@ -169,7 +173,7 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
       <section className="card">
         {d.spencer ? (<>
           <div className="row between"><b>{d.spencer.title}</b><span className="small muted">{d.spencer.done}/{d.spencer.total} done</span></div>
-          <p className="small muted" style={{ margin: "6px 0" }}>{d.spencer.next ? `Next: Week ${d.spencer.next.week} Day ${d.spencer.next.day} — ${d.spencer.next.title}. ` : "Block finished. "}Sessions are pencilled in around school, team practice and practice with {dad ? "you" : "Dad"}, in order, never two lower-body days in a row. Tap one to move it.</p>
+          <p className="small muted" style={{ margin: "6px 0" }}>{d.spencer.next ? `Next: Week ${d.spencer.next.week} Day ${d.spencer.next.day} — ${d.spencer.next.title}. ` : "Block finished. "}Sessions are pencilled in around school, team practice and practice with {dad ? "you" : "Dad"}, in order. Hold one and drag it to another day to move it.</p>
           <Link href={dad ? `/spencer?user=${d.athlete.id}` : "/spencer"} className="small">Whole block, demos &amp; sheet →</Link>
         </>) : d.trainer ? (<>
           <div className="row between"><b>{d.trainer.title}</b><span className="small muted">Updated {shortDate(d.trainer.importedAt.slice(0, 10))}</span></div>
@@ -201,6 +205,9 @@ export default function Week({ athleteParam }: { athleteParam: string | null }) 
       {sheet?.k === "session" && <SessionEditor key={sheet.s.id} athleteId={d.athlete.id} initial={sheet.s} canStart={!dad} readOnly={!dad} onClose={() => setSheet(null)} onChanged={load} />}
       {sheet?.k === "drills" && <DrillLibrary athleteId={d.athlete.id} onClose={() => setSheet(null)} />}
       {sheet?.k === "settings" && <PracticeSettingsSheet athleteId={d.athlete.id} s={d.settings} dadName={dadName} onClose={() => setSheet(null)} onSaved={load} />}
+      {drag.item && <div className="drag-ghost" style={{ left: drag.pt.x, top: drag.pt.y }}>{drag.item.title}{drag.over && drag.over !== drag.item.date ? ` → ${DAY_SHORT[DOW(drag.over)]} ${shortDate(drag.over)}` : ""}</div>}
+      {drop && <ConfirmMove ref_={drop.s.key} date={drop.date} athleteId={d.athlete.id} onClose={() => setDrop(null)} onSaved={load} />}
+      {pickDay && <MoveDay current={pickDay.date} ref_={pickDay.key} moved={pickDay.moved} athleteId={d.athlete.id} onClose={() => setPickDay(null)} onSaved={load} />}
       {sheet?.k === "move" && <MoveSheet slot={sheet.slot} days={d.days} today={today} athleteId={d.athlete.id} onClose={() => setSheet(null)} onSaved={load} />}
       {sheet?.k === "custom" && <CustomPick days={d.days} minutes={d.settings.minutes} today={today} onPick={(x) => { setSheet(null); pick(x); }} onClose={() => setSheet(null)} />}
     </main>
@@ -336,5 +343,16 @@ export function PlanPractices({ d, today, load }: { d: WeekRes; today: string; l
       {sheet === "drills" && <DrillLibrary athleteId={d.athlete.id} onClose={() => setSheet(null)} />}
       {sheet === "custom" && <CustomPick days={d.days} minutes={d.settings.minutes} today={today} onPick={(x) => { setSheet(null); pick(x); }} onClose={() => setSheet(null)} />}
     </section>
+  );
+}
+
+/** One of Spencer's sessions on Dad's day-by-day: tap opens it, hold-and-drag moves it. */
+function SpChip({ sl, athleteId, dragging, onHold }: { sl: Slot; athleteId: string; dragging: boolean; onHold?: (pt: { x: number; y: number }) => void }) {
+  const hold = useHold<HTMLButtonElement>(onHold);
+  return (
+    <button {...hold} className={`wchip k-workout trainer ${sl.done ? "done" : ""} ${onHold ? "draggable" : ""} ${dragging ? "dragging" : ""}`}
+      onClick={() => { window.location.href = `/w/sp/${sl.key}?user=${athleteId}`; }}>
+      {sl.done ? "✓ " : ""}Spencer · Wk {sl.week} Day {sl.day} · {sl.lower ? "Lower" : "Upper"}{sl.moved ? " (moved)" : ""}
+    </button>
   );
 }
