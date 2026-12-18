@@ -4,7 +4,7 @@
 // his health flags and where he is in the block, then sets the next session's targets with a one-line reason.
 import { z } from "zod";
 import { ask, mockMode } from "./coach";
-import { getCheckIn, getExerciseStats, getHealthBio, getProfile, getProgram, getWeights, listWorkouts, getWorkout } from "./data";
+import { getCheckIn, getExerciseStats, getHealthBio, getProfile, getProgram, getWeights, listWorkouts, getWorkout, startWeight } from "./data";
 import { addDays } from "./dates";
 import { db } from "./db";
 import { getExercise } from "./exercises";
@@ -50,7 +50,7 @@ export function weightTrend(weights: { date: string; lb: number }[], profile: Pr
   const recent = ws.filter((w) => w.date >= since);
   const rate = recent.length >= 2 ? ((recent[recent.length - 1].lb - recent[0].lb) / Math.max(1, (Date.parse(recent[recent.length - 1].date) - Date.parse(recent[0].date)) / 6048e5)) : null;
   const goal = profile?.kind === "adult" ? profile.targetWeightLb : null;
-  const start = profile?.kind === "adult" ? profile.weightLb : ws[0].lb;
+  const start = startWeight(ws, profile?.kind === "adult" ? profile.weightLb : null) ?? latest.lb;
   return {
     startOfProgramLb: start, latestLb: latest.lb, latestDate: latest.date, goalLb: goal,
     lostSoFarLb: Math.round((start - latest.lb) * 10) / 10,

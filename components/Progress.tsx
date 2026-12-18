@@ -66,7 +66,7 @@ export default function Progress({ viewUser }: { viewUser: string | null }) {
             {step != null && <span className="delta" style={{ color: step <= 0 ? "var(--accent)" : "var(--warn)" }}>{sign(step)} lb vs {short(prev!.date)}</span>}
           </div>
           <div className="stats" style={{ margin: "8px 0" }}>
-            {delta != null && <div className="stat"><b style={{ color: delta <= 0 ? "var(--accent)" : "var(--warn)" }}>{sign(delta)}</b>Since start ({start})</div>}
+            {delta != null && <div className="stat"><b style={{ color: delta <= 0 ? "var(--accent)" : "var(--warn)" }}>{sign(delta)}</b>Since first weigh-in ({start})</div>}
             <div className="stat"><b>{latest}</b>7-day avg</div>
             {toGo != null && <div className="stat"><b>{toGo > 0 ? toGo : "✓"}</b>{toGo > 0 ? `To ${r.goal!.target}` : "Target hit"}</div>}
           </div>

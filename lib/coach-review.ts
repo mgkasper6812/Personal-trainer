@@ -3,7 +3,7 @@
 // proposes specific changes. At the end of a block it plans the next one. Nothing changes until he approves.
 import { z } from "zod";
 import { ask, cleanProgram, mockMode } from "./coach";
-import { getEvening, getExerciseStats, getFoodLog, getHabitLog, getHealthBio, getProfile, getProgram, getWeights, listWorkouts, saveProgram, type ProgramRecord } from "./data";
+import { getEvening, getExerciseStats, getFoodLog, getHabitLog, getHealthBio, getProfile, getProgram, getWeights, listWorkouts, saveProgram, startWeight, type ProgramRecord } from "./data";
 import { addDays, mondayOf } from "./dates";
 import { db } from "./db";
 import { getExercise, libraryForPrompt } from "./exercises";
@@ -90,7 +90,7 @@ async function gather(user: User, from: string, to: string) {
     profile, rec, bio,
     data: {
       period: { from, to }, blockWeek: week, blockWeeks: p?.blockWeeks ?? null,
-      goals: profile?.kind === "adult" ? { startWeightLb: profile.weightLb, targetWeightLb: profile.targetWeightLb, glucoseStatus: profile.glucoseStatus, a1c: profile.a1c } : null,
+      goals: profile?.kind === "adult" ? { startWeightLb: startWeight(weights, profile.weightLb), targetWeightLb: profile.targetWeightLb, glucoseStatus: profile.glucoseStatus, a1c: profile.a1c } : null,
       weight: weightTrend(weights, profile, to),
       adherence: { plannedWorkoutDays: plannedDays.length, workoutDaysDone: new Set(done.map((w) => w.date)).size, days: perDay },
       lifts,

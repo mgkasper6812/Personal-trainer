@@ -34,16 +34,116 @@ const saveChat = (uid: string, c: ChatState) => db().set(`chat:${uid}`, c);
 export async function postCoachMessage(uid: string, text: string, kind: ChatLine["kind"], replies: string[] = []) {
   const state = await getChat(uid);
   state.display.push({ role: "coach", text, kind, replies: replies.slice(0, 3), at: new Date().toISOString() });
-  state.display = state.display.slice(-200);
+  await capDisplay(uid, state);
   state.pending = [...(state.pending ?? []), text].slice(-6);
   await saveChat(uid, state);
 }
 
 export async function markSeen(uid: string) {
   const state = await getChat(uid);
+  await rollover(uid, state);
   state.lastSeen = new Date().toISOString();
   await saveChat(uid, state);
   return state;
+}
+
+// ---------------- History ----------------
+// The chat screen holds only the current conversation. After a 6-hour pause (or "New chat"), the finished conversation
+// moves into day-by-day history (never deleted), and the coach starts a fresh thread — it still gets today's real data
+// with every message, and can look things up with search_chat_history.
+
+export type ChatDay = { date: string; count: number; mine: number; preview: string; last: string };
+const PAUSE_MS = 6 * 3600e3;
+const dayKey = (uid: string, date: string) => `chat-day:${uid}:${date}`;
+const daysKey = (uid: string) => `chat-days:${uid}`;
+export const chatDays = async (uid: string) => (await db().get<ChatDay[]>(daysKey(uid))) ?? [];
+export const chatDay = async (uid: string, date: string) => (await db().get<ChatLine[]>(dayKey(uid, date))) ?? [];
+
+async function archiveLines(uid: string, lines: ChatLine[]) {
+  if (!lines.length) return;
+  const { getPrefs, localNow } = await import("./push"); // lazy: push → nudges → chat
+  const tz = (await getPrefs(uid)).tz;
+  // A conversation is filed under the day it started (one that runs past midnight stays together)
+  const byDay = new Map<string, ChatLine[]>();
+  let d = "", prev = 0;
+  for (const l of lines) {
+    const t = Date.parse(l.at);
+    if (!d || t - prev > PAUSE_MS) d = localNow(tz, new Date(t)).date;
+    prev = t;
+    byDay.set(d, [...(byDay.get(d) ?? []), l]);
+  }
+  const index = await chatDays(uid);
+  for (const [date, add] of byDay) {
+    const prior = await chatDay(uid, date);
+    const seen = new Set(prior.map((l) => `${l.at}|${l.role}`));
+    const all = [...prior, ...add.filter((l) => !seen.has(`${l.at}|${l.role}`))].sort((a, b) => a.at.localeCompare(b.at));
+    await db().set(dayKey(uid, date), all);
+    const first = all.find((l) => l.role === "me") ?? all[0];
+    const entry: ChatDay = { date, count: all.length, mine: all.filter((l) => l.role === "me").length, preview: first.text.replace(/\s+/g, " ").slice(0, 100), last: all[all.length - 1].at };
+    const i = index.findIndex((x) => x.date === date);
+    if (i >= 0) index[i] = entry; else index.push(entry);
+  }
+  index.sort((a, b) => b.date.localeCompare(a.date));
+  await db().set(daysKey(uid), index);
+}
+
+/** Keep the live screen bounded without losing anything: overflow goes to history. */
+async function capDisplay(uid: string, state: ChatState) {
+  if (state.display.length <= 200) return;
+  const cut = state.display.length - 200;
+  await archiveLines(uid, state.display.slice(0, cut));
+  state.display = state.display.slice(cut);
+}
+
+/**
+ * Start a clean screen when the last thing he said is 6+ hours old (or on request). Coach messages from the last day that
+ * he hasn't answered yet (morning report, weigh-in) stay on the new screen. Returns true if anything moved.
+ */
+export async function rollover(uid: string, state: ChatState, force = false): Promise<boolean> {
+  const now = Date.now();
+  const lastMe = [...state.display].reverse().find((l) => l.role === "me");
+  if (!force && lastMe && now - Date.parse(lastMe.at) < PAUSE_MS) return false;
+  let k = state.display.length;
+  if (!force) while (k > 0) {
+    const l = state.display[k - 1];
+    if (l.role === "coach" && l.kind && now - Date.parse(l.at) < 24 * 3600e3) k--; else break;
+  }
+  if (k === 0 && !force) return false;
+  await archiveLines(uid, state.display.slice(0, k));
+  state.display = state.display.slice(k);
+  state.messages = [];
+  if (force) state.pending = [];
+  return true;
+}
+
+/** "New chat": everything on screen moves to history. */
+export async function newChat(uid: string) {
+  const state = await getChat(uid);
+  await rollover(uid, state, true);
+  state.lastSeen = new Date().toISOString();
+  await saveChat(uid, state);
+  return state;
+}
+
+/** Search past conversations (all words must appear in a message). Newest first. */
+export async function searchChat(uid: string, q: string, limit = 30) {
+  const words = q.toLowerCase().split(/\s+/).filter((w) => w.length > 1).slice(0, 6);
+  if (!words.length) return [];
+  const days = await chatDays(uid);
+  const out: { date: string; at: string; role: ChatLine["role"]; text: string; reply?: string }[] = [];
+  for (let i = 0; i < days.length && out.length < limit; i += 20) {
+    const batch = await Promise.all(days.slice(i, i + 20).map(async (d) => ({ date: d.date, lines: await chatDay(uid, d.date) })));
+    for (const { date, lines } of batch) {
+      lines.forEach((l, j) => {
+        const t = l.text.toLowerCase();
+        if (words.every((w) => t.includes(w))) {
+          const next = lines[j + 1];
+          out.push({ date, at: l.at, role: l.role, text: l.text, reply: l.role === "me" && next?.role === "coach" ? next.text : undefined });
+        }
+      });
+    }
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 
 export const unreadCount = (state: ChatState) =>
@@ -119,6 +219,14 @@ function tools(role: User["role"]): Anthropic.Beta.BetaTool[] {
           add_to_existing: { type: "boolean", description: "True to add these heart-rate/cardio numbers (and any exercises) to the most recent workout already logged on that date instead of creating a new one" },
           notes: { type: "string" },
         } },
+    },
+    {
+      name: "search_chat_history",
+      description: "Search the user's past conversations with you (older chats are archived by day and aren't in this thread). Use when they refer to something you discussed before, e.g. 'remember when we talked about my knee?'.",
+      strict: true,
+      input_schema: { type: "object", additionalProperties: false, required: ["query"], properties: {
+        query: { type: "string", description: "One to three key words, e.g. 'knee' or 'protein shake'" },
+      } },
     },
   ];
   if (role === "parent") t.push(
@@ -230,6 +338,11 @@ async function context(user: User, date: string) {
 async function runTool(user: User, date: string, name: string, input: Record<string, unknown>): Promise<{ result: string; action?: string }> {
   const dayIndex = (d: unknown) => DAYS.indexOf(String(d));
   if (name === "log_workout") return logWorkoutTool(user, date, input);
+  if (name === "search_chat_history") {
+    const hits = await searchChat(user.id, String(input.query ?? ""), 8);
+    if (!hits.length) return { result: "No past conversations matched. Ask them to remind you of the details." };
+    return { result: JSON.stringify(hits.map((h) => ({ date: h.date, who: h.role === "me" ? "user" : "coach", text: h.text.slice(0, 400), coachReply: h.reply?.slice(0, 400) }))) };
+  }
   if (name === "set_day_plan") {
     const rec = await getProgram(user.id);
     if (!rec) return { result: "No program yet." };
@@ -309,6 +422,7 @@ async function runTool(user: User, date: string, name: string, input: Record<str
 /** One chat turn: append the user's message (with today's context), run the tool loop, save append-only history. */
 export async function chatTurn(user: User, text: string, date: string, images: ChatImage[] = []): Promise<ChatState> {
   const state = await getChat(user.id);
+  await rollover(user.id, state);
   const now = new Date().toISOString();
   state.display.push({ role: "me", text, at: now, photos: images.length || undefined });
   const ctx = await context(user, date);
@@ -397,7 +511,7 @@ export async function chatTurn(user: User, text: string, date: string, images: C
     start = next;
   }
   state.messages = messages.slice(start);
-  state.display = state.display.slice(-200);
+  await capDisplay(user.id, state);
   await saveChat(user.id, state);
   return state;
 }

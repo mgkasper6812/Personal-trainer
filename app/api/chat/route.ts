@@ -1,5 +1,5 @@
 import { requireUser } from "@/lib/auth";
-import { chatTurn, getChat, markSeen, unreadCount, type ChatImage } from "@/lib/chat";
+import { chatDay, chatDays, chatTurn, getChat, markSeen, newChat, searchChat, unreadCount, type ChatImage } from "@/lib/chat";
 import { isDate } from "@/lib/dates";
 import { bad, body, handle, ok } from "@/lib/http";
 
@@ -16,13 +16,21 @@ export const GET = handle(async (req) => {
     const st = await getChat(me.id);
     return ok({ latest: [...st.display].reverse().find((l) => l.role === "coach") ?? null, unread: unreadCount(st) });
   }
-  return ok({ display: (await markSeen(me.id)).display });
+  // History: ?days=1 → the list of days; ?day=YYYY-MM-DD → that day's messages; ?q=… → search
+  if (q.get("days")) return ok({ days: await chatDays(me.id) });
+  const day = q.get("day");
+  if (day) return isDate(day) ? ok({ lines: await chatDay(me.id, day) }) : bad("Bad date");
+  if (q.get("q") != null) return ok({ results: await searchChat(me.id, q.get("q")!.slice(0, 100)) });
+  const st = await markSeen(me.id);
+  const days = await chatDays(me.id);
+  return ok({ display: st.display, history: days.length });
 });
 
 export const POST = handle(async (req) => {
   const me = await requireUser();
   if (me instanceof Response) return me;
-  const b = await body<{ text: string; date: string; images: string[] }>(req);
+  const b = await body<{ text: string; date: string; images: string[]; action?: string }>(req);
+  if (b.action === "new") return ok({ display: (await newChat(me.id)).display, history: (await chatDays(me.id)).length });
   const raw = Array.isArray(b.images) ? b.images : [];
   if (raw.length > 4) return bad("Up to 4 photos at a time");
   const images: ChatImage[] = [];

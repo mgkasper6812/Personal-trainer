@@ -1,5 +1,5 @@
 import { listUsers, requireUser, resolveTarget } from "@/lib/auth";
-import { getCheckIn, getEvening, getExerciseStats, getProfile, getWeights, getWorkout, listWorkouts } from "@/lib/data";
+import { getCheckIn, getEvening, getExerciseStats, getProfile, getWeights, getWorkout, listWorkouts, startWeight } from "@/lib/data";
 import { addDays, isDate } from "@/lib/dates";
 import { EXERCISES, getExercise } from "@/lib/exercises";
 import { bad, handle, ok } from "@/lib/http";
@@ -52,7 +52,7 @@ export const GET = handle(async (req) => {
     weighIn: weighIn && weighIn.lb === lastW!.lb ? weighIn : null,
     user: { id: target.id, name: target.name, self: target.id === me.id },
     kind: profile?.kind ?? null,
-    goal: profile?.kind === "adult" ? { start: profile.weightLb, target: profile.targetWeightLb } : null,
+    goal: profile?.kind === "adult" ? { start: startWeight(weights, profile.weightLb)!, target: profile.targetWeightLb } : null,
     people,
     weights: weights.slice(-120),
     batSpeed,

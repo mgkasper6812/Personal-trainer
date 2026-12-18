@@ -71,6 +71,12 @@ export const userForHealthToken = (token: string) => db().get<string>(`healthtok
 
 // ---- Weight log (from check-ins or Apple Health)
 export const getWeights = async (uid: string) => (await db().get<{ date: string; lb: number }[]>(`weights:${uid}`)) ?? [];
+/** Where his weight-loss started: the first weigh-in he logged (the profile number can be entered or edited later). */
+export function startWeight(weights: { date: string; lb: number }[], profileLb?: number | null) {
+  const first = weights.reduce<{ date: string; lb: number } | null>((a, w) => (!a || w.date < a.date ? w : a), null);
+  return first?.lb ?? profileLb ?? null;
+}
+
 export async function addWeight(uid: string, date: string, lb: number) {
   const list = (await getWeights(uid)).filter((x) => x.date !== date);
   list.push({ date, lb });

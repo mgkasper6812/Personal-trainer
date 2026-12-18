@@ -1,7 +1,7 @@
 // The coach reacts to every weigh-in: celebrate a loss, encourage after a gain.
 import { z } from "zod";
 import { ask, FAST_MODEL, mockMode } from "./coach";
-import { getCheckIn, getProfile, getWeights, listWorkouts } from "./data";
+import { getCheckIn, getProfile, getWeights, listWorkouts, startWeight } from "./data";
 import { addDays } from "./dates";
 import { db } from "./db";
 import { coachSystem } from "./prompts";
@@ -90,7 +90,7 @@ export async function reactToWeighIn(uid: string, date: string, lb: number): Pro
   if (prior && prior.lb === lb) return prior;
   const [profile, ws] = await Promise.all([getProfile(uid), getWeights(uid)]);
   if (profile?.kind !== "adult") return null;
-  const f = weighInFacts(ws, date, lb, profile.weightLb ?? null, profile.targetWeightLb ?? null);
+  const f = weighInFacts(ws, date, lb, startWeight(ws, profile.weightLb), profile.targetWeightLb ?? null);
   const message = await coachMessage(uid, date, lb, f);
   const w: WeighIn = { date, lb, tone: f.tone, change: f.change, message, at: new Date().toISOString() };
   await db().set(key(uid, date), w);

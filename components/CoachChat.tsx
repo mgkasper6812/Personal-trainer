@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { api, localDate } from "@/lib/client";
 import type { ChatLine } from "@/lib/chat";
 import { IconCheck, IconImage } from "./icons";
@@ -12,6 +13,7 @@ const SUGGEST = {
 
 export default function CoachChat({ role }: { role: "parent" | "athlete" }) {
   const [lines, setLines] = useState<ChatLine[] | null>(null);
+  const [history, setHistory] = useState(0);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -44,8 +46,8 @@ export default function CoachChat({ role }: { role: "parent" | "athlete" }) {
   }, []);
 
   useEffect(() => {
-    api<{ display: ChatLine[] }>("/api/chat").then((r) => {
-      setLines(r.display);
+    api<{ display: ChatLine[]; history: number }>("/api/chat").then((r) => {
+      setLines(r.display); setHistory(r.history ?? 0);
       const q = new URLSearchParams(window.location.search);
       const say = q.get("say"), draft = q.get("draft");
       if (draft) { window.history.replaceState(null, "", "/coach"); setText(draft); setTimeout(() => document.querySelector<HTMLTextAreaElement>(".chat-composer textarea")?.focus(), 50); }
@@ -73,14 +75,25 @@ export default function CoachChat({ role }: { role: "parent" | "athlete" }) {
     setBusy(false);
   }
 
+  async function fresh() {
+    if (busy) return;
+    setErr("");
+    try { const r = await api<{ display: ChatLine[]; history: number }>("/api/chat", { body: { action: "new" } }); setLines(r.display); setHistory(r.history); thumbs.current = {}; }
+    catch (e) { setErr((e as Error).message); }
+  }
+
   sendRef.current = send;
   const lastCoach = lines ? lines.length - 1 - [...lines].reverse().findIndex((l) => l.role === "coach") : -1;
   const KIND: Record<string, string> = { review: "Morning report", nudge: "Check-in", workout: "Workout feedback", weighin: "Weigh-in" };
   return (
     <main className="chat-page" style={photos.length ? { paddingBottom: "calc(env(safe-area-inset-bottom) + 290px)" } : undefined}>
-      <h1 style={{ marginBottom: 4 }}>Coach</h1>
+      <div className="row between" style={{ flexWrap: "nowrap", alignItems: "center" }}>
+        <h1 style={{ marginBottom: 4 }}>Coach</h1>
+        {(lines?.length ?? 0) > 0 && <button className="link small" onClick={fresh} disabled={busy}>New chat</button>}
+      </div>
       <p className="small muted" style={{ marginTop: 0 }}>Ask anything, tell it what to change, or tap the photo button to send up to 4 photos — a plate, a menu, a nutrition label, or an Apple Fitness or Strava screenshot. {role === "athlete" ? "Your chats are private." : "Private to you."}</p>
       {!lines && !err && <p className="muted"><span className="spinner" />Loading…</p>}
+      {history > 0 && <Link href="/coach/history" className="chat-history-link small">Earlier conversations ›</Link>}
       <div className="chat">
         {lines?.length === 0 && <div className="bubble coach">Hey — I know your plan, check-ins and progress. What do you need?</div>}
         {lines?.map((l, i) => (
