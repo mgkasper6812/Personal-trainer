@@ -22,7 +22,7 @@ import { METRIC_TIPS } from "./metric-tips";
 import { blocksOn, BLOCK_LABEL, fmtRange, LOCATION_SHORT, sessionTitle } from "./schedule";
 
 type Msg = Anthropic.Beta.BetaMessageParam;
-export type ChatLine = { role: "me" | "coach"; text: string; actions?: string[]; at: string; kind?: "review" | "nudge" | "workout"; replies?: string[]; photos?: number };
+export type ChatLine = { role: "me" | "coach"; text: string; actions?: string[]; at: string; kind?: "review" | "nudge" | "workout" | "weighin"; replies?: string[]; photos?: number };
 export type ChatImage = { mediaType: "image/jpeg" | "image/png" | "image/webp"; data: string };
 export type ChatState = { messages: Msg[]; display: ChatLine[]; pending?: string[]; lastSeen?: string };
 

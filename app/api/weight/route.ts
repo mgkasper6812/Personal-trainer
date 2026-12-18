@@ -2,6 +2,9 @@ import { requireUser } from "@/lib/auth";
 import { addWeight, getWeights } from "@/lib/data";
 import { isDate } from "@/lib/dates";
 import { bad, body, handle, ok } from "@/lib/http";
+import { reactToWeighIn } from "@/lib/weigh-in";
+
+export const maxDuration = 30;
 
 export const POST = handle(async (req) => {
   const me = await requireUser();
@@ -12,7 +15,9 @@ export const POST = handle(async (req) => {
   if (!isDate(b.date) || !Number.isFinite(lb) || lb < 50 || lb > 600) return bad("Enter a weight between 50 and 600 lb");
   await addWeight(me.id, b.date, lb);
   const w = await getWeights(me.id);
-  return ok({ lb, last: w.slice(-2), saved: w.find((x) => x.date === b.date) ?? null });
+  const saved = w.find((x) => x.date === b.date) ?? null;
+  const coach = saved ? await reactToWeighIn(me.id, b.date, saved.lb).catch(() => null) : null;
+  return ok({ lb, last: w.slice(-2), saved, coach });
 });
 
 /** His recent weigh-ins (newest last), so the app can show what's on file. */

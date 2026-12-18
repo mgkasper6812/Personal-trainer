@@ -2,6 +2,7 @@ import { listUsers, requireUser, resolveTarget } from "@/lib/auth";
 import { walkedOn, getAlerts, getHabitLog, getWeights, getMealPlan, getRecipe, getCheckIn, getEvening, getProfile, getProgram, getYesterdayCheckIn, listWorkouts } from "@/lib/data";
 import { addDays, daysBetween, isDate, mondayOf, weekdayName } from "@/lib/dates";
 import { bad, handle, ok } from "@/lib/http";
+import { getWeighIn } from "@/lib/weigh-in";
 import { adjustRoutine, evaluate } from "@/lib/rules";
 import { getPracticeSettings, getSchedule, getSessions } from "@/lib/practice-data";
 import { blocksOn } from "@/lib/schedule";
@@ -133,6 +134,7 @@ export const GET = handle(async (req) => {
     readiness,
     // Parents see the structured check-in, not her private note.
     checkIn: checkIn ? (self ? checkIn : { ...checkIn, note: undefined }) : null,
+    weighIn: profile?.kind === "adult" && dayWeight != null ? await getWeighIn(target.id, date) : null,
     evening,
     tonight: profile?.kind === "adult"
       ? { tvTime: profile.tvTime, kitchenCloses: profile.kitchenCloses, swaps: profile.eveningSwaps, plan: p?.nutrition?.eveningPlan ?? null }

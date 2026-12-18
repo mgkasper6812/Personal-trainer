@@ -7,6 +7,8 @@ import type { WorkoutSummary } from "@/lib/types";
 import { fmtClock } from "@/lib/workout-client";
 import { IconChevron } from "./icons";
 import { LineChart } from "./ui";
+import WeighInCard from "./WeighInCard";
+import type { WeighIn } from "@/lib/weigh-in";
 
 type Res = {
   user: { id: string; name: string; self: boolean }; kind: "adult" | "athlete" | null;
@@ -14,7 +16,7 @@ type Res = {
   weights: { date: string; lb: number }[]; batSpeed: { date: string; mph: number }[];
   cells: { date: string; state: "workout" | "half" | "rest" | "future" }[];
   records: { name: string; label: string; value: number; unit: string; date: string }[];
-  workouts: WorkoutSummary[];
+  workouts: WorkoutSummary[]; weighIn: WeighIn | null;
 };
 
 const avg7 = (pts: { date: string; lb: number }[]) => pts.map((p) => {
@@ -27,29 +29,50 @@ const short = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefi
 export default function Progress({ viewUser }: { viewUser: string | null }) {
   const [r, setR] = useState<Res | null>(null);
   const [err, setErr] = useState("");
-  useEffect(() => { setR(null); api<Res>(`/api/progress?date=${localDate()}${viewUser ? `&user=${viewUser}` : ""}`).then(setR, (e) => setErr(e.message)); }, [viewUser]);
+  useEffect(() => {
+    setR(null);
+    const load = () => api<Res>(`/api/progress?date=${localDate()}${viewUser ? `&user=${viewUser}` : ""}`).then(setR, (e) => setErr(e.message));
+    load();
+    // A new weigh-in (Log sheet here, or the phone coming back from the Health shortcut) refreshes the numbers
+    const vis = () => { if (document.visibilityState === "visible") load(); };
+    window.addEventListener("weight-logged", load); document.addEventListener("visibilitychange", vis);
+    return () => { window.removeEventListener("weight-logged", load); document.removeEventListener("visibilitychange", vis); };
+  }, [viewUser]);
   if (!r) return <main>{err ? <p className="error">{err}</p> : <p className="muted"><span className="spinner" />Loading…</p>}</main>;
 
   const q = viewUser ? `?user=${viewUser}` : "";
   const adult = r.kind === "adult";
   let trend: React.ReactNode;
   if (adult) {
-    const pts = avg7(r.weights);
+    const ws = [...r.weights].sort((a, b) => a.date.localeCompare(b.date));
+    const pts = avg7(ws);
     const latest = pts.at(-1)?.y;
-    const start = r.goal?.start ?? r.weights[0]?.lb;
-    const delta = latest != null && start ? Math.round((latest - start) * 10) / 10 : null;
+    const last = ws.at(-1), prev = ws.at(-2);
+    const start = r.goal?.start ?? ws[0]?.lb;
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    // Measured from the last actual weigh-in (what the scale said), not the smoothed average
+    const delta = last && start ? r1(last.lb - start) : null;
+    const step = last && prev ? r1(last.lb - prev.lb) : null;
+    const toGo = last && r.goal?.target ? r1(last.lb - r.goal.target) : null;
+    const sign = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "±") + Math.abs(n);
     const m1 = start ? `${Math.round(start * 0.93)}–${Math.round(start * 0.95)} lb` : null;
     trend = (
       <section className="card">
         <span className="eyebrow">Weight · last weigh-in</span>
         {latest != null ? (<>
           <div className="row" style={{ gap: 10, alignItems: "baseline", margin: "4px 0" }}>
-            <b className="display big-num">{r.weights.at(-1)!.lb} lb</b>
-            <span className="small muted">{short(r.weights.at(-1)!.date)} · 7-day avg {latest}</span>
-            {delta != null && <span className="delta" style={{ color: delta <= 0 ? "var(--accent)" : "var(--warn)" }}>{delta > 0 ? "+" : "−"}{Math.abs(delta)} lb</span>}
+            <b className="display big-num">{last!.lb} lb</b>
+            <span className="small muted">{short(last!.date)}</span>
+            {step != null && <span className="delta" style={{ color: step <= 0 ? "var(--accent)" : "var(--warn)" }}>{sign(step)} lb vs {short(prev!.date)}</span>}
+          </div>
+          <div className="stats" style={{ margin: "8px 0" }}>
+            {delta != null && <div className="stat"><b style={{ color: delta <= 0 ? "var(--accent)" : "var(--warn)" }}>{sign(delta)}</b>Since start ({start})</div>}
+            <div className="stat"><b>{latest}</b>7-day avg</div>
+            {toGo != null && <div className="stat"><b>{toGo > 0 ? toGo : "✓"}</b>{toGo > 0 ? `To ${r.goal!.target}` : "Target hit"}</div>}
           </div>
           {m1 && <p className="small muted" style={{ marginTop: 0 }}>First milestone (5–7%): {m1}{r.goal?.target ? ` · target ${r.goal.target} lb` : ""}</p>}
           <LineChart points={pts} unit="lb" lowerIsBetter />
+          <p className="small muted" style={{ margin: "4px 0 0" }}>Line shows your 7-day average — it smooths out daily water swings.</p>
         </>) : <p className="small muted">Log your weight in the morning check-in (or sync your smart scale) to see your trend.</p>}
       </section>
     );
@@ -90,6 +113,7 @@ export default function Progress({ viewUser }: { viewUser: string | null }) {
       </div>
 
       {trend}
+      {adult && r.weighIn && <WeighInCard w={r.weighIn} link={false} />}
 
       <section className="card">
         <div className="row between"><span className="eyebrow">Consistency · 4 weeks</span><b className="small">{workoutDays} workout day{workoutDays === 1 ? "" : "s"}</b></div>

@@ -3,6 +3,7 @@ import { getCheckIn, getEvening, getExerciseStats, getProfile, getWeights, getWo
 import { addDays, isDate } from "@/lib/dates";
 import { EXERCISES, getExercise } from "@/lib/exercises";
 import { bad, handle, ok } from "@/lib/http";
+import { getWeighIn } from "@/lib/weigh-in";
 
 // Everything the Progress tab shows for one person.
 export const GET = handle(async (req) => {
@@ -45,7 +46,10 @@ export const GET = handle(async (req) => {
   let people: { id: string; name: string }[] = [];
   if (me.role === "parent") people = (await listUsers()).map((u) => ({ id: u.id, name: u.id === me.id ? "Me" : u.name }));
 
+  const lastW = weights.at(-1);
+  const weighIn = profile?.kind === "adult" && lastW ? await getWeighIn(target.id, lastW.date) : null;
   return ok({
+    weighIn: weighIn && weighIn.lb === lastW!.lb ? weighIn : null,
     user: { id: target.id, name: target.name, self: target.id === me.id },
     kind: profile?.kind ?? null,
     goal: profile?.kind === "adult" ? { start: profile.weightLb, target: profile.targetWeightLb } : null,

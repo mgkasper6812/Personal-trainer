@@ -25,6 +25,8 @@ import { fmtTime, LOCATION_SHORT, sessionTitle, type Block, type Session } from 
 import { blockText } from "./ScheduleEditor";
 import { PlayerCard, usePlayerCard } from "./Numbers";
 import { Chips, Field, Scale, Segmented, Stepper } from "./ui";
+import WeighInCard from "./WeighInCard";
+import type { WeighIn } from "@/lib/weigh-in";
 
 type TodayRes = {
   dinner: { id: string; title: string; timeMin: number; plateTip: string } | null;
@@ -36,7 +38,7 @@ type TodayRes = {
   program: { title: string; week: number; blockWeeks: number; weekInfo: { theme: string; deload: boolean } | null } | null;
   spencer: { plan: SessionPlan | null; doneToday: boolean; offDay: { date: string; week: number; day: number; title: string } | null; nextPlan: SessionPlan | null; done: number; total: number; sync: string | null; pending: boolean } | null;
   slotNote: string | null; startDate: string | null; routine: Routine | null; baseRoutineKey: string | null; readiness: Readiness | null;
-  checkIn: CheckIn | null; evening: EveningLog | null;
+  checkIn: CheckIn | null; weighIn: WeighIn | null; evening: EveningLog | null;
   tonight: { tvTime: string; kitchenCloses: string | null; swaps: string[]; plan: unknown } | null;
   nutrition: { calories: number; proteinG: number; carbApproach: string } | null; fueling: string | null;
   walked: boolean;
@@ -246,6 +248,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
       </div>}
 
       {adult && self && <CoachCheckInCard />}
+      {adult && self && isToday && d.weighIn && <TodayWeighIn w={d.weighIn} />}
       {adult && <>
       <div className="day-dots" style={{ marginTop: 0, marginBottom: 14 }}>
         {d.weekStrip.map((x) => (
@@ -500,4 +503,13 @@ function SpencerCard({ d, plan, date, self }: { d: TodayRes; plan: SessionPlan; 
       </div>
     </section>
   );
+}
+
+/** Today's weigh-in reaction from the coach, until he dismisses it. */
+function TodayWeighIn({ w }: { w: WeighIn }) {
+  const k = `ft-weighin-seen-${w.date}-${w.lb}`;
+  const [hide, setHide] = useState(true);
+  useEffect(() => { try { setHide(localStorage.getItem(k) === "1"); } catch { setHide(false); } }, [k]);
+  if (hide) return null;
+  return <WeighInCard w={w} onClose={() => { try { localStorage.setItem(k, "1"); } catch {} setHide(true); }} />;
 }

@@ -1005,3 +1005,7 @@ label.reel-range { flex-direction: row; align-items: center; }
 .cr-card textarea { margin-top: 12px; }
 .cr-old summary { cursor: pointer; }
 .ok-text { color: var(--accent); font-weight: 600; }
+/* ---- Weigh-in reaction ---- */
+.weighin { border-left: 3px solid var(--accent); margin-bottom: 14px; }
+.weighin.gain { border-left-color: var(--warn); }
+.weighin.loss h3 { color: var(--accent); }

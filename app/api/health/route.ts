@@ -2,6 +2,11 @@ import { addWeight, getWorkout, listWorkouts, putWorkout, userForHealthToken } f
 import { isDate } from "@/lib/dates";
 import { getPrefs, localNow } from "@/lib/push";
 import { bad, body, handle, ok } from "@/lib/http";
+import { after } from "next/server";
+import { reactToWeighIn } from "@/lib/weigh-in";
+import { send } from "@/lib/push";
+
+export const maxDuration = 30;
 
 // Called by the iPhone Shortcut. Auth is the per-user sync token (no login cookie in Shortcuts).
 // Body: { token, kind: "workout", workoutId?, avgHR?, maxHR?, calories?, durationMin? }
@@ -22,6 +27,11 @@ export const POST = handle(async (req) => {
     const date = isDate(b.date) ? b.date : localNow((await getPrefs(uid)).tz).date;
     if (!lb || lb < 50 || lb > 600) return bad("Bad weight");
     await addWeight(uid, date, lb);
+    // The coach reacts in the background (the Shortcut shouldn't wait) and pings his phone
+    after(async () => {
+      const w = await reactToWeighIn(uid, date, lb).catch(() => null);
+      if (w) await send(uid, { title: w.tone === "loss" ? "Weigh-in: down " + Math.abs(w.change ?? 0) + " lb" : "Weigh-in", body: w.message, url: "/progress", tag: "weighin" }).catch(() => {});
+    });
     return ok({ ok: true });
   }
 

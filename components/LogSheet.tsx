@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, localDate } from "@/lib/client";
+import WeighInCard from "./WeighInCard";
+import type { WeighIn } from "@/lib/weigh-in";
 import type { Meal } from "@/lib/data";
 import { loadActive, startToday } from "@/lib/workout-client";
 import FoodLogger from "./FoodLogger";
@@ -28,12 +30,13 @@ export default function LogSheet({ role }: { role: "parent" | "athlete" }) {
   useEffect(() => {
     const h = (e: Event) => {
       const d = (e as CustomEvent<{ view: View; meal?: Meal }>).detail ?? { view: "menu" };
-      setView(d.view); setMeal(d.meal); setDone(""); setErr(""); setShot(null); setActive(loadActive()?.name ?? null); setOpen(true);
+      setView(d.view); setMeal(d.meal); setDone(""); setCheer(null); setErr(""); setShot(null); setActive(loadActive()?.name ?? null); setOpen(true);
     };
     window.addEventListener("open-log", h);
     return () => window.removeEventListener("open-log", h);
   }, []);
   const [radar, setRadar] = useState(false);
+  const [cheer, setCheer] = useState<WeighIn | null>(null);
   const [startOwn, setStartOwn] = useState(false);
   if (startOwn) return <StartSession onClose={() => setStartOwn(false)} />;
   if (radar) return <RadarImport title="Pocket Radar session" action="Save session" onClose={() => setRadar(false)}
@@ -47,10 +50,12 @@ export default function LogSheet({ role }: { role: "parent" | "athlete" }) {
     if (!lb) return;
     setErr("");
     try {
-      const r = await api<{ saved: { date: string; lb: number } | null }>("/api/weight", { body: { date: localDate(), lb } });
+      const r = await api<{ saved: { date: string; lb: number } | null; coach: WeighIn | null }>("/api/weight", { body: { date: localDate(), lb } });
       const saved = r.saved;
       if (!saved || saved.lb !== Math.round(lb * 10) / 10) throw new Error("It didn't save — try again.");
-      window.dispatchEvent(new Event("food-logged")); finish(`Weight ${saved.lb} lb saved for today`);
+      window.dispatchEvent(new Event("food-logged")); window.dispatchEvent(new Event("weight-logged"));
+      if (r.coach) { setDone(`Weight ${saved.lb} lb saved for today`); setCheer(r.coach); setView("menu"); }
+      else finish(`Weight ${saved.lb} lb saved for today`);
     }
     catch (e) { setErr((e as Error).message); }
   }
@@ -63,8 +68,15 @@ export default function LogSheet({ role }: { role: "parent" | "athlete" }) {
           <button className="link" aria-label="Close" onClick={close}><IconClose /></button>
         </div>
         {done && <p className="done-note"><IconCheck size={16} /> {done}</p>}
+        {cheer && (<>
+          <WeighInCard w={cheer} link={false} />
+          <div className="row" style={{ gap: 8 }}>
+            <button className="primary" style={{ flex: 1 }} onClick={close}>Done</button>
+            <button style={{ flex: 1 }} onClick={() => go("/progress")}>See my trend</button>
+          </div>
+        </>)}
 
-        {view === "menu" && (
+        {view === "menu" && !cheer && (
           <div className="log-grid">
             {adult && <button className="log-tile big" onClick={() => setView("food")}><IconCamera size={26} /><b>Food</b><span>Photo, label or type it</span></button>}
             <button className="log-tile" onClick={() => { close(); startToday(); }}>{active ? <IconPlay size={24} /> : <IconTrain size={24} />}<b>{active ? "Resume workout" : "Workout"}</b><span>{active ?? "Start today's"}</span></button>

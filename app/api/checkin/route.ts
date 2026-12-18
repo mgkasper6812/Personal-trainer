@@ -5,6 +5,9 @@ import type { Region } from "@/lib/exercises";
 import { bad, body, handle, ok } from "@/lib/http";
 import { evaluate } from "@/lib/rules";
 import type { CheckIn } from "@/lib/types";
+import { reactToWeighIn } from "@/lib/weigh-in";
+
+export const maxDuration = 30;
 
 const REGIONS: Region[] = ["shoulder", "elbow", "wrist", "back", "hip", "knee", "ankle", "neck"];
 const num = (v: unknown, min: number, max: number) => {
@@ -40,6 +43,7 @@ export const POST = handle(async (req) => {
   if (weight) c.weightLb = Math.round(weight * 10) / 10;
   await saveCheckIn(me.id, c);
   if (weight) await addWeight(me.id, c.date, c.weightLb!);
+  const coach = weight ? await reactToWeighIn(me.id, c.date, c.weightLb!).catch(() => null) : null;
 
   const [profile, rec, yesterday] = await Promise.all([getProfile(me.id), getProgram(me.id), getYesterdayCheckIn(me.id, c.date)]);
   if (profile && athlete) {
@@ -49,7 +53,7 @@ export const POST = handle(async (req) => {
     const r = evaluate(profile, me.name, c, yesterday, routine);
     if (r.alert) await addAlert({ athleteId: me.id, athleteName: me.name, date: c.date, level: r.alert.level, message: r.alert.message });
   }
-  return ok({ checkIn: c });
+  return ok({ checkIn: c, coach });
 });
 
 /** Has she checked in today? (the logger asks 3 quick questions at Start if not) */

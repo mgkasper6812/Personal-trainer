@@ -75,7 +75,7 @@ export default function CoachChat({ role }: { role: "parent" | "athlete" }) {
 
   sendRef.current = send;
   const lastCoach = lines ? lines.length - 1 - [...lines].reverse().findIndex((l) => l.role === "coach") : -1;
-  const KIND: Record<string, string> = { review: "Morning report", nudge: "Check-in", workout: "Workout feedback" };
+  const KIND: Record<string, string> = { review: "Morning report", nudge: "Check-in", workout: "Workout feedback", weighin: "Weigh-in" };
   return (
     <main className="chat-page" style={photos.length ? { paddingBottom: "calc(env(safe-area-inset-bottom) + 290px)" } : undefined}>
       <h1 style={{ marginBottom: 4 }}>Coach</h1>
