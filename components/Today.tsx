@@ -2,7 +2,7 @@
 import { CoachCheckInCard } from "./CoachReview";
 import Link from "next/link";
 import BackButton from "./BackButton";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, localDate } from "@/lib/client";
 import { WALK } from "@/lib/walk";
 import { getExercise, type Region } from "@/lib/exercises";
@@ -71,6 +71,21 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
     catch (e) { setErr((e as Error).message); }
   }, [date, viewUser]);
   useEffect(() => { load(); }, [load]);
+  // The app can sit open in the background overnight: when it comes back on a new day, move "today" forward
+  // (otherwise a morning check-in gets filed under yesterday and looks like it didn't save).
+  const today0 = useRef(localDate());
+  useEffect(() => {
+    const roll = (e?: Event) => {
+      if (document.visibilityState !== "visible") return;
+      const now = localDate();
+      if (now !== today0.current) { const was = today0.current; today0.current = now; setDate((d) => (d === was ? now : d)); }
+      else if (e) load();
+    };
+    document.addEventListener("visibilitychange", roll);
+    window.addEventListener("focus", roll);
+    const t = setInterval(() => roll(), 60_000);
+    return () => { document.removeEventListener("visibilitychange", roll); window.removeEventListener("focus", roll); clearInterval(t); };
+  }, [load]);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get("checkin") === "1" && !viewUser) { setSheet(true); window.history.replaceState(null, "", "/today"); }
@@ -429,7 +444,7 @@ export function CheckInForm({ athlete, date, initial, onSaved, onCancel }: { ath
 function CheckInSummary({ c, r, athlete, onEdit }: { c: CheckIn; r: Readiness | null; athlete: boolean; onEdit?: () => void }) {
   const stats: [string, string | number | undefined][] = [
     ["Sleep", c.sleepHours != null ? `${c.sleepHours}h` : undefined], ["Energy", c.energy], ["Sore", c.soreness],
-    ...(athlete ? ([["Mood", c.mood]] as [string, number | undefined][]) : []),
+    ...(athlete ? ([["Mood", c.mood]] as [string, number | undefined][]) : c.weightLb ? ([["Weight", c.weightLb]] as [string, number][]) : []),
   ];
   return (
     <div className="card">

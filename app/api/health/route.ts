@@ -1,5 +1,6 @@
 import { addWeight, getWorkout, listWorkouts, putWorkout, userForHealthToken } from "@/lib/data";
 import { isDate } from "@/lib/dates";
+import { getPrefs, localNow } from "@/lib/push";
 import { bad, body, handle, ok } from "@/lib/http";
 
 // Called by the iPhone Shortcut. Auth is the per-user sync token (no login cookie in Shortcuts).
@@ -17,7 +18,8 @@ export const POST = handle(async (req) => {
 
   if (b.kind === "weight") {
     const lb = num(b.lb);
-    const date = isDate(b.date) ? b.date : new Date().toISOString().slice(0, 10);
+    // No date sent: today in his time zone (UTC would file evening weigh-ins under tomorrow)
+    const date = isDate(b.date) ? b.date : localNow((await getPrefs(uid)).tz).date;
     if (!lb || lb < 50 || lb > 600) return bad("Bad weight");
     await addWeight(uid, date, lb);
     return ok({ ok: true });

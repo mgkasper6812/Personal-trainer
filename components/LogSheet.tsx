@@ -46,7 +46,12 @@ export default function LogSheet({ role }: { role: "parent" | "athlete" }) {
   async function saveWeight() {
     if (!lb) return;
     setErr("");
-    try { await api("/api/weight", { body: { date: localDate(), lb } }); window.dispatchEvent(new Event("food-logged")); finish(`Weight ${lb} lb logged`); }
+    try {
+      const r = await api<{ saved: { date: string; lb: number } | null }>("/api/weight", { body: { date: localDate(), lb } });
+      const saved = r.saved;
+      if (!saved || saved.lb !== Math.round(lb * 10) / 10) throw new Error("It didn't save — try again.");
+      window.dispatchEvent(new Event("food-logged")); finish(`Weight ${saved.lb} lb saved for today`);
+    }
     catch (e) { setErr((e as Error).message); }
   }
 
@@ -78,6 +83,7 @@ export default function LogSheet({ role }: { role: "parent" | "athlete" }) {
         {view === "weight" && (
           <div style={{ marginTop: 12 }}>
             <label>Weight (lb)<NumberInput value={lb} onChange={setLb} decimals={1} placeholder="e.g. 248.2" /></label>
+            <RecentWeights />
             {err && <p className="error">{err}</p>}
             <button className="primary wide" style={{ marginTop: 12 }} onClick={saveWeight} disabled={!lb}>Save weight</button>
           </div>
@@ -94,4 +100,14 @@ export default function LogSheet({ role }: { role: "parent" | "athlete" }) {
       </div>
     </div>
   );
+}
+
+/** What's on file, so he can see a weigh-in stuck. */
+function RecentWeights() {
+  const [w, setW] = useState<{ date: string; lb: number }[] | null>(null);
+  useEffect(() => { api<{ recent: { date: string; lb: number }[] }>("/api/weight").then((r) => setW(r.recent), () => setW([])); }, []);
+  if (!w) return null;
+  if (!w.length) return <p className="small muted">No weigh-ins on file yet.</p>;
+  const d = (x: string) => new Date(`${x}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  return <p className="small muted" style={{ margin: "6px 0 0" }}>On file: {[...w].reverse().slice(0, 4).map((x) => `${x.lb} (${d(x.date)})`).join(" · ")}</p>;
 }

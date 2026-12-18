@@ -12,5 +12,13 @@ export const POST = handle(async (req) => {
   if (!isDate(b.date) || !Number.isFinite(lb) || lb < 50 || lb > 600) return bad("Enter a weight between 50 and 600 lb");
   await addWeight(me.id, b.date, lb);
   const w = await getWeights(me.id);
-  return ok({ lb, last: w.slice(-2) });
+  return ok({ lb, last: w.slice(-2), saved: w.find((x) => x.date === b.date) ?? null });
+});
+
+/** His recent weigh-ins (newest last), so the app can show what's on file. */
+export const GET = handle(async () => {
+  const me = await requireUser();
+  if (me instanceof Response) return me;
+  if (me.role !== "parent") return bad("Not available", 403);
+  return ok({ recent: (await getWeights(me.id)).slice(-7) });
 });

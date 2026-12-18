@@ -106,6 +106,7 @@ export type CheckIn = {
   redFlags?: string[];
   symptoms?: string[]; // adult: chest pain, dizziness...
   note?: string; // private to the user
+  weightLb?: number; // adult: morning weigh-in given with the check-in
 };
 
 export type EveningLog = "plan" | "bit" | "off";

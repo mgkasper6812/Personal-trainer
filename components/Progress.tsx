@@ -41,10 +41,11 @@ export default function Progress({ viewUser }: { viewUser: string | null }) {
     const m1 = start ? `${Math.round(start * 0.93)}–${Math.round(start * 0.95)} lb` : null;
     trend = (
       <section className="card">
-        <span className="eyebrow">Weight · 7-day average</span>
+        <span className="eyebrow">Weight · last weigh-in</span>
         {latest != null ? (<>
           <div className="row" style={{ gap: 10, alignItems: "baseline", margin: "4px 0" }}>
-            <b className="display big-num">{latest} lb</b>
+            <b className="display big-num">{r.weights.at(-1)!.lb} lb</b>
+            <span className="small muted">{short(r.weights.at(-1)!.date)} · 7-day avg {latest}</span>
             {delta != null && <span className="delta" style={{ color: delta <= 0 ? "var(--accent)" : "var(--warn)" }}>{delta > 0 ? "+" : "−"}{Math.abs(delta)} lb</span>}
           </div>
           {m1 && <p className="small muted" style={{ marginTop: 0 }}>First milestone (5–7%): {m1}{r.goal?.target ? ` · target ${r.goal.target} lb` : ""}</p>}

@@ -36,9 +36,10 @@ export const POST = handle(async (req) => {
     symptoms: athlete ? undefined : strs(b.symptoms),
     note: typeof b.note === "string" ? b.note.slice(0, 500) : undefined,
   };
-  await saveCheckIn(me.id, c);
   const weight = athlete ? undefined : num(b.weightLb, 50, 600);
-  if (weight) await addWeight(me.id, c.date, weight);
+  if (weight) c.weightLb = Math.round(weight * 10) / 10;
+  await saveCheckIn(me.id, c);
+  if (weight) await addWeight(me.id, c.date, c.weightLb!);
 
   const [profile, rec, yesterday] = await Promise.all([getProfile(me.id), getProgram(me.id), getYesterdayCheckIn(me.id, c.date)]);
   if (profile && athlete) {

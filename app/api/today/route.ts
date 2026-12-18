@@ -1,5 +1,5 @@
 import { listUsers, requireUser, resolveTarget } from "@/lib/auth";
-import { walkedOn, getAlerts, getHabitLog, getMealPlan, getRecipe, getCheckIn, getEvening, getProfile, getProgram, getYesterdayCheckIn, listWorkouts } from "@/lib/data";
+import { walkedOn, getAlerts, getHabitLog, getWeights, getMealPlan, getRecipe, getCheckIn, getEvening, getProfile, getProgram, getYesterdayCheckIn, listWorkouts } from "@/lib/data";
 import { addDays, daysBetween, isDate, mondayOf, weekdayName } from "@/lib/dates";
 import { bad, handle, ok } from "@/lib/http";
 import { adjustRoutine, evaluate } from "@/lib/rules";
@@ -17,10 +17,13 @@ export const GET = handle(async (req) => {
   if (!target) return bad("Not allowed", 403);
   const self = target.id === me.id;
 
-  const [profile, rec, checkIn, yesterday, evening, workouts] = await Promise.all([
+  const [profile, rec, checkIn0, yesterday, evening, workouts, weights] = await Promise.all([
     getProfile(target.id), getProgram(target.id), getCheckIn(target.id, date), getYesterdayCheckIn(target.id, date),
-    getEvening(target.id, date), listWorkouts(target.id),
+    getEvening(target.id, date), listWorkouts(target.id), getWeights(target.id),
   ]);
+  // Show that day's weigh-in on the check-in (older check-ins didn't keep it, and Log → Weight can change it)
+  const dayWeight = weights.find((w) => w.date === date)?.lb;
+  const checkIn = checkIn0 ? { ...checkIn0, weightLb: dayWeight ?? checkIn0.weightLb } : null;
   const dow = new Date(`${date}T12:00:00Z`).getUTCDay();
   const p = rec?.program;
   const notStarted = !!rec && date < rec.startDate;
