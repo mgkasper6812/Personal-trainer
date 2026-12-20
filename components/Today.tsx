@@ -90,11 +90,16 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   }, [load]);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
+    // ?date=YYYY-MM-DD opens a past day (from the Log sheet); ?checkin=1 opens the check-in for it
+    const qd = q.get("date");
+    if (qd && /^\d{4}-\d{2}-\d{2}$/.test(qd) && qd <= localDate()) setDate(qd);
     if (q.get("checkin") === "1" && !viewUser) { setSheet(true); window.history.replaceState(null, "", "/today"); }
     try { setCiSkip(sessionStorage.getItem(`ft-ci-skip-${document.documentElement.dataset.uid ?? ""}-${localDate()}`) === "1"); } catch {}
   }, [viewUser]);
 
   const isToday = date === localDate();
+  // The Log sheet logs to the day being viewed here
+  useEffect(() => { document.documentElement.dataset.viewDate = date; return () => { delete document.documentElement.dataset.viewDate; }; }, [date]);
   const self = d?.user.self ?? !viewUser;
   const r = d?.readiness;
   const adult = d?.profileKind === "adult";
@@ -121,7 +126,10 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
   const header = (
     <header className="home-head">
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="eyebrow" suppressHydrationWarning>{dateLabel}{!isToday && <> · <button className="link" onClick={() => setDate(localDate())}>Back to today</button></>}</div>
+        <div className="eyebrow" suppressHydrationWarning>
+          <label className="date-tap" title="Pick a day">{dateLabel} ▾
+            <input type="date" aria-label="Go to another day" value={date} max={localDate()} onChange={(e) => { const v = e.target.value; if (v && v <= localDate()) { setDate(v); setOpen(null); } }} />
+          </label>{!isToday && <> · <button className="link" onClick={() => setDate(localDate())}>Back to today</button></>}</div>
         <h1 style={{ margin: "2px 0 0" }} suppressHydrationWarning>{viewUser && d ? `${d.user.name}'s day` : `${greeting()}${d ? `, ${d.me.name}` : ""}`}</h1>
       </div>
       {d && viewUser && <Link href="/today" className="switch-chip"><span className="avatar" style={{ background: "var(--accent)", color: "var(--accent-ink)" }}>{d.me.name[0]}</span>Me</Link>}
@@ -204,7 +212,7 @@ export default function Today({ viewUser }: { viewUser: string | null }) {
     checkin: { label: d.checkIn ? "Edit check-in" : "Check in now", run: () => setSheet(true) },
     ...(workoutDone ? {} : { workout: { label: "Log today's workout as already done", run: () => (sp ? startPlanWorkout(sp, date) : startWorkout(hasWorkout ? d.routine : null, date, !!d.program?.weekInfo?.deload, true)) } }),
     ...(practiceLeft[0] ? { practice: { label: "Open today's practice", run: () => { window.location.href = `/week?session=${practiceLeft[0].id}${adult ? `&athlete=${practiceLeft[0].athleteId}` : ""}`; } } } : {}),
-    ...(adult && isToday ? { food: { label: "Log food", run: () => openLog("food") } } : {}),
+    ...(adult ? { food: { label: "Log food", run: () => openLog("food", undefined, date) } } : {}),
     ...(water.w ? { water: { label: `Add a ${water.w.cupOz} oz glass of water`, run: () => water.add(water.w!.cupOz) } } : {}),
     ...(d.tonight ? { tonight: { label: d.walked ? "Undo walk after dinner" : "Mark walk after dinner done", run: () => logWalk(!d.walked) } } : {}),
   };

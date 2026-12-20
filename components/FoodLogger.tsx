@@ -20,8 +20,7 @@ type Draft = { label: string; grams: number; calories: number; carbsG: number; f
 type FoodView = { foods: SavedFood[]; dinner: SavedFood | null };
 
 /** Log food by photo (plate or nutrition label), words, or one tap; review the estimate before saving. */
-export default function FoodLogger({ initialMeal, onLogged }: { initialMeal?: Meal; onLogged: (summary: string) => void }) {
-  const date = localDate();
+export default function FoodLogger({ date = localDate(), initialMeal, onLogged }: { date?: string; initialMeal?: Meal; onLogged: (summary: string) => void }) {
   const [meal, setMeal] = useState<Meal>(initialMeal ?? mealForNow());
   const [text, setText] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);

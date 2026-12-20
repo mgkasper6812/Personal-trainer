@@ -233,16 +233,18 @@ export async function startPlanWorkout(plan: import("./spencer-data").SessionPla
 }
 
 /** Center Start: resume a workout in progress, else start today's routine, else an empty workout. */
-export async function startToday() {
-  const date = localDateStr();
+/** Start the day's planned workout (today by default). For a past day it opens in "already done" mode so he logs what he did. */
+export async function startToday(day?: string) {
+  const date = day ?? localDateStr();
+  const past = date < localDateStr();
   if (loadActive()) { window.location.href = "/workout"; return; }
   try {
     const r = await fetch(`/api/today?date=${date}`);
     const d = (await r.json()) as { routine: Routine | null; workoutsToday: unknown[]; program: { weekInfo: { deload: boolean } | null } | null; spencer?: { plan: import("./spencer-data").SessionPlan | null; doneToday: boolean } | null };
     if (d.spencer?.plan && !d.spencer.doneToday) return startPlanWorkout(d.spencer.plan, date);
-    if (d.routine && !d.workoutsToday?.length) return startWorkout(d.routine, date, !!d.program?.weekInfo?.deload);
+    if (d.routine && !d.workoutsToday?.length) return startWorkout(d.routine, date, !!d.program?.weekInfo?.deload, past);
   } catch {}
-  return startWorkout(null, date);
+  return startWorkout(null, date, false, past);
 }
 
 

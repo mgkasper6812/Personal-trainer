@@ -1015,3 +1015,12 @@ label.reel-range { flex-direction: row; align-items: center; }
 .hist-day b { display: block; }
 .hist-day span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hist-hit mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: inherit; border-radius: 3px; }
+/* ---- Logging a past day ---- */
+.day-pick-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.day-pick-row .chip { border: 1px solid var(--line, transparent); }
+.day-pick-other { position: relative; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.day-pick-other input, .date-tap input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.day-pick-note { width: 100%; margin: 2px 0 0; color: var(--warn); font-weight: 600; }
+.date-tap { position: relative; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.day-pick-row label.day-pick-other { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; margin: 0; font-size: 15px; color: inherit; }
+.day-pick-row label.day-pick-other.on { color: var(--accent-ink); font-weight: 600; }

@@ -137,7 +137,7 @@ export default function FoodCard({ date, self, viewUser, mode = "full", data }: 
     <section className={mode === "summary" ? "card food-summary" : "card"} id="food">
       <div className="row between" style={{ flexWrap: "nowrap" }}>
         <h2 style={{ margin: 0 }}>Food today</h2>
-        {self && <button className="pill-btn row" style={{ gap: 4 }} onClick={() => openLog("food")}><IconPlus size={16} />Log food</button>}
+        {self && <button className="pill-btn row" style={{ gap: 4 }} onClick={() => openLog("food", undefined, date)}><IconPlus size={16} />Log food</button>}
       </div>
       <div style={{ marginTop: 12 }}><Bar big label="Protein" value={v.totals.protein} target={v.targets.proteinG} unit="g" /></div>
       <div className="macro-row">
@@ -162,7 +162,7 @@ export default function FoodCard({ date, self, viewUser, mode = "full", data }: 
               <div className="row between" style={{ flexWrap: "nowrap" }}>
                 <b>{m.label}</b>
                 {es.length ? <span className="small muted">{cal} cal · {p} g P</span>
-                  : self ? <button className="link small" onClick={() => openLog("food", m.id)}>+ Add</button> : <span className="small muted">—</span>}
+                  : self ? <button className="link small" onClick={() => openLog("food", m.id, date)}>+ Add</button> : <span className="small muted">—</span>}
               </div>
               {es.map((e) => editing === e.id ? (
                 <EntryEditor key={e.id} e={e} onCancel={() => setEditing(null)} onDelete={() => { setEditing(null); remove(e.id); }}
@@ -179,7 +179,7 @@ export default function FoodCard({ date, self, viewUser, mode = "full", data }: 
                   {self && <button className="link" aria-label={`Remove ${e.label}`} onClick={() => remove(e.id)}><IconClose size={14} /></button>}
                 </div>
               ))}
-              {es.length > 0 && self && <button className="link small" onClick={() => openLog("food", m.id)}>+ Add to {m.label.toLowerCase()}</button>}
+              {es.length > 0 && self && <button className="link small" onClick={() => openLog("food", m.id, date)}>+ Add to {m.label.toLowerCase()}</button>}
             </div>
           );
         })}
